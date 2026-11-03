@@ -8,28 +8,14 @@ using WinUiShared;
 
 namespace MusicPlayer
 {
-    public class Settings : IAppHostSettings
+    public class Settings : AppHostSettingsBase
     {
-        /// <summary>デフォルトはシステム連動。</summary>
-        public AppThemePreference ThemePreference { get; set; } = AppThemePreference.System;
-
-        public int WindowWidth { get; set; } = 1200;
-        public int WindowHeight { get; set; } = 760;
-
-        /// <summary>未保存時は -1。次回起動で位置を復元する。</summary>
-        public int WindowX { get; set; } = -1;
-
-        /// <summary>未保存時は -1。次回起動で位置を復元する。</summary>
-        public int WindowY { get; set; } = -1;
-
-        /// <summary>前回終了時に最大化されていたか。</summary>
-        public bool WindowMaximized { get; set; }
-
-        /// <summary>起動時（初回 MainWindow 表示時）に更新を自動確認する。</summary>
-        public bool AutoCheckUpdateOnStartup { get; set; } = true;
-
-        /// <summary>最後に更新確認した UTC 時刻。未確認は null。</summary>
-        public DateTime? LastUpdateCheckUtc { get; set; }
+        public Settings()
+        {
+            // このアプリの既定値（基底クラスの既定と違うもの）。保存値があればそちらが使われる
+            WindowWidth = 1200;
+            WindowHeight = 760;
+        }
 
         // ───────── ライブラリ・フォルダ ─────────
 
@@ -109,22 +95,18 @@ namespace MusicPlayer
         /// <summary>この PC を Android 側で見分けるための ID（初回の同期で作る）。</summary>
         public string SyncClientId { get; set; } = "";
 
-        // ウィンドウ型なのでトレイ・自動起動は使わない。明示的な実装にして JSON には出さない（既存の settings.json と同じ形を保つ）
-        bool IAppHostSettings.HideTrayIcon => false;
-        bool IAppHostSettings.AutoStart => false;
+        // ウィンドウ型なのでトレイ・起動時の通知・自動起動は使わない
+        // （基底の HideTrayIcon / ShowStartupNotification / AutoStart / UseLogonTask は既定値のまま保存されるだけで、使われない）
 
-        private static string SettingsFilePath =>
-            Path.Combine(AppConfig.AppDataFolder, "settings.json");
-
-        /// <summary>既定値入りのリストに JSON の値が追記されないよう、コレクションは置き換えで復元する。</summary>
+        /// <summary>
+        /// 既定値入りのリストに JSON の値が追記されないよう、コレクションは置き換えで復元する
+        /// （共通の既定もリストは置き換えだが、このアプリは並べ替えの設定などの入れ子のオブジェクトも置き換えで読んできたので、従来の指定を保つ）。
+        /// </summary>
         private static readonly JsonSerializerSettings LoadSerializerSettings =
             new() { ObjectCreationHandling = ObjectCreationHandling.Replace };
 
         /// <summary>読み込み。無い・壊れているときは既定値（壊れていれば 1 つ前の保存版 .bak で救済）。</summary>
         public static Settings Load() =>
-            JsonSettingsFile.Load<Settings>(SettingsFilePath, LoadSerializerSettings) ?? new Settings();
-
-        /// <summary>保存（一時ファイル → 差し替えで、途中で落ちても壊れない）。失敗は無視する（次回は前回の保存内容で起動する）。</summary>
-        public void Save() => JsonSettingsFile.Save(SettingsFilePath, this);
+            LoadFrom<Settings>(serializerSettings: LoadSerializerSettings);
     }
 }

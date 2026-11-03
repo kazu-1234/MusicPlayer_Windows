@@ -1,4 +1,3 @@
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -16,8 +15,14 @@ using WinUiShared;
 
 namespace MusicPlayer
 {
+    /// <summary>
+    /// メインウィンドウ。テーマ・タイトルバー・最小サイズ・窓の位置の保存と復元・アイコン・閉じる処理は共通部の
+    /// MainWindowShell が行う。ページ移動とナビの選択は、プレイリスト・編集の子項目や切り替えのアニメーションが
+    /// あるのでこのファイルで行う（Shell は起動時の最初のページ表示だけに使う）。
+    /// </summary>
     public sealed partial class MainWindow : Window, IAppMainWindow
     {
+        // 保存値が無いときの窓の大きさ（物理ピクセル）と最小サイズ（DIP）
         private const int DefaultClientWidth = 1200;
         private const int DefaultClientHeight = 760;
         private const double MinimumWindowWidth = 900;
@@ -43,31 +48,39 @@ namespace MusicPlayer
             [typeof(ArtistDetailPage)] = "Library"
         };
 
+        /// <summary>起動直後はライブラリを表示する（再生中の曲がまだ無いため）。</summary>
+        private const string DefaultPageTag = "Library";
+
         private readonly AppRuntime _runtime;
-        private bool _windowBoundsReady;
-        private TitleBarThemeHelper? _titleBarThemeHelper;
+        private readonly MainWindowShell _shell;
 
         public MainWindow(AppRuntime runtime)
         {
             _runtime = runtime;
 
             InitializeComponent();
-            Title = Strings.Get("AppName");
-            AppTitleBar.Title = Strings.Get("AppName");
-            ApplyWindowIcon();
 
-            ThemeService.AttachRoot(RootGrid);
-            _titleBarThemeHelper = new TitleBarThemeHelper(this, RootGrid, AppTitleBar);
+            _shell = new MainWindowShell(this, new MainWindowShellOptions
+            {
+                RootElement = RootGrid,
+                TitleBar = AppTitleBar,
+                NavView = NavView,
+                ContentFrame = ContentFrame,
+                PlacementSettings = runtime.Settings,
+                DefaultWidth = DefaultClientWidth,
+                DefaultHeight = DefaultClientHeight,
+                MinimumWidth = MinimumWindowWidth,
+                MinimumHeight = MinimumWindowHeight,
+                DefaultPageTag = DefaultPageTag,
+                ResolvePageType = ResolvePageType,
+                OnBeforeClose = OnBeforeClose
+            });
 
-            AppWindow.Closing += AppWindow_Closing;
-            AppWindow.Changed += AppWindow_Changed;
-            ContentFrame.NavigationFailed += ContentFrame_NavigationFailed;
             ContentFrame.Navigated += ContentFrame_Navigated;
             // 再生バーのアーティスト名・アルバム名を押したら、そのページへ
             PlayerBar.ArtistRequested += track => Views.LibraryNavigation.GoToArtist(ContentFrame, track);
             PlayerBar.AlbumRequested += track => Views.LibraryNavigation.GoToAlbum(ContentFrame, track);
 
-            ConfigureMinimumWindowSize();
             SetUpBackForwardInput();
             SetUpTaskbarButtons();
 
@@ -234,96 +247,28 @@ namespace MusicPlayer
         }
 
         /// <summary>
-        /// Auto Dark Mode と同じ順序: Navigate → 位置サイズ復元 → Activate。
+        /// 最初のページを表示 → 窓の位置とサイズを復元 → 前面に出す（順序は Shell が守る）。
+        /// Shell のナビ選択は最上位の項目しか見ないので、子項目のページでも正しく選ばれるよう選び直す。
         /// </summary>
         public void PrepareAndActivate(string? initialPageTag = null)
         {
-            string tag = string.IsNullOrEmpty(initialPageTag) ? GetDefaultPageTag() : initialPageTag;
-            NavigateToPage(tag, force: true, suppressTransition: true);
-            RestoreWindowBounds();
-            _windowBoundsReady = true;
-
-            AppWindow.IsShownInSwitchers = true;
-            Activate();
+            _shell.PrepareAndActivate(initialPageTag);
+            UpdateNavSelection(_shell.CurrentPageTag);
         }
 
         public void NavigateToPageTag(string tag) => NavigateToPage(tag, force: false, suppressTransition: true);
 
-        public void SaveWindowBoundsFromRuntime() => SaveWindowBounds();
+        public void SaveWindowBoundsFromRuntime() => _shell.SaveWindowBounds();
 
-        /// <summary>起動直後はライブラリを表示する（再生中の曲がまだ無いため）。</summary>
-        private static string GetDefaultPageTag() => "Library";
+        /// <summary>Nav のタグ → ページの型（知らないタグはライブラリ）。</summary>
+        private static Type ResolvePageType(string tag) =>
+            PageTypes.TryGetValue(tag, out Type? pageType) ? pageType : typeof(LibraryPage);
 
-        private void ApplyWindowIcon()
+        /// <summary>閉じる直前（位置保存のあと）の後始末: プレイリスト一覧の購読とタスクバーのボタンを外す。</summary>
+        private void OnBeforeClose()
         {
-            string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-            if (!File.Exists(iconPath))
-                return;
-
-            try
-            {
-                AppWindow.SetIcon(iconPath);
-            }
-            catch
-            {
-                // SetIcon 失敗時はタイトルバーのフォールバック表示に任せる
-            }
-        }
-
-        private void ContentFrame_NavigationFailed(object sender, NavigationFailedEventArgs e)
-        {
-            Title = $"{Strings.Get("AppName")} - {e.Exception?.Message}";
-        }
-
-        private void ConfigureMinimumWindowSize()
-        {
-            if (AppWindow.Presenter is not OverlappedPresenter presenter)
-                return;
-
-            presenter.IsResizable = true;
-            double scaleFactor = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
-            presenter.PreferredMinimumWidth = (int)(MinimumWindowWidth * scaleFactor);
-            presenter.PreferredMinimumHeight = (int)(MinimumWindowHeight * scaleFactor);
-            presenter.PreferredMaximumWidth = 10000;
-            presenter.PreferredMaximumHeight = 10000;
-        }
-
-        private void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
-        {
-            if (_runtime.IsExitingProcess || !_windowBoundsReady)
-                return;
-
-            if (args.DidSizeChange || args.DidPositionChange)
-                SaveWindowBounds();
-        }
-
-        private void SaveWindowBounds()
-        {
-            if (!_windowBoundsReady)
-                return;
-
-            WindowPlacementHelper.Save(this, _runtime.Settings);
-        }
-
-        private void RestoreWindowBounds()
-        {
-            WindowPlacementHelper.Restore(this, _runtime.Settings, DefaultClientWidth, DefaultClientHeight);
-        }
-
-        private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
-        {
-            if (_runtime.IsExitingProcess)
-                return;
-
-            SaveWindowBounds();
             _runtime.AppState.Playlists.Changed -= Playlists_Changed;
             TearDownTaskbarButtons();
-            _runtime.OnMainWindowClosing(this);
-
-            // × は本当に Close する（Hide しない）。Closed 後に AppRuntime がプロセスを終了する（LHD 型）
-            args.Cancel = false;
-            AppWindow.Closing -= AppWindow_Closing;
-            AppWindow.Changed -= AppWindow_Changed;
         }
 
         private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
@@ -363,8 +308,7 @@ namespace MusicPlayer
 
         private void NavigateToPage(string tag, bool force = false, bool suppressTransition = false)
         {
-            if (!PageTypes.TryGetValue(tag, out Type? pageType))
-                pageType = typeof(LibraryPage);
+            Type pageType = ResolvePageType(tag);
 
             if (force || ContentFrame.CurrentSourcePageType != pageType)
             {

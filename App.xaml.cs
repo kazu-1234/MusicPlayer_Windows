@@ -1,10 +1,8 @@
 using Microsoft.UI.Xaml;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using WinUiShared;
 
 namespace MusicPlayer
@@ -23,27 +21,10 @@ namespace MusicPlayer
 
             // 最後の Window が閉じても自動終了させず、終了は AppRuntime.ExitApplication に一本化する
             DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
-            UnhandledException += App_UnhandledException;
-
-            // XAML の UnhandledException はバックグラウンドスレッドの例外を拾わない。
-            // スレッドプールで起きた例外（＝プロセスごと落ちる）も原因が後から分かるよう、ログに残す
-            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-                AppRuntime.AppendLifetimeLog($"unhandled-domain {e.ExceptionObject}");
-
-            // await されずに捨てられた Task の例外。SetObserved で「処理済み」にしてプロセス終了を防ぐ
-            TaskScheduler.UnobservedTaskException += (_, e) =>
-            {
-                AppRuntime.AppendLifetimeLog($"unobserved-task {e.Exception}");
-                e.SetObserved();
-            };
-        }
-
-        private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
-        {
-            Debug.WriteLine(e.Exception);
-            // ToString() はスタックトレース付き。どこで落ちたかを特定するため型名・メッセージだけでなく全体を書く
-            AppRuntime.AppendLifetimeLog($"unhandled {e.Exception}");
-            e.Handled = true;
+            // UI スレッドの未処理例外は共通処理へ（スタックトレースまで lifetime.log に残し、落とさずに続ける）
+            UnhandledException += (_, e) => AppBootstrap.HandleUnhandledException(e);
+            // UI スレッド以外の例外（プロセスごと落ちる）と、待たれずに失敗した Task の例外も lifetime.log に残す
+            AppBootstrap.InstallGlobalExceptionLogging();
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -73,7 +54,8 @@ namespace MusicPlayer
             // エクスプローラーのダブルクリック（既定のアプリ）で起動されると、引数に音声ファイルのパスが入る
             var openFiles = GetAudioFileArgs();
 
-            // 開くファイルがあるときは、パスを書いてから表示依頼を送る（先に起こすと、相手がまだ空のファイルを読んでしまう）
+            // 開くファイルがあるときは、パスを書いてから表示依頼を送る（先に起こすと、相手がまだ空のファイルを読んでしまう）。
+            // 表示依頼の有無が開くファイルで変わるので、共通の BeginPrimaryLaunch ではなく SingleInstance を直接使う
             if (!SingleInstance.TryBecomePrimaryInstance(
                     requestInteractiveShow: openFiles.Count == 0,
                     onBecamePrimary: OpenRequestChannel.ClearStale))

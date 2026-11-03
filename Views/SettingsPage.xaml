@@ -3,10 +3,10 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
-    xmlns:views="using:MusicPlayer.Views"
+    xmlns:shared="using:WinUiShared"
     HorizontalAlignment="Stretch"
     VerticalAlignment="Stretch">
-    <views:PageScrollHost>
+    <shared:PageScrollHost>
         <Grid x:Name="ContentArea">
             <StackPanel Style="{StaticResource PageBaseStackPanelStyle}">
                 <TextBlock x:Uid="Page_Settings" Style="{StaticResource PageTitleTextStyle}" />
@@ -21,8 +21,7 @@
                         </StackPanel>
                     </controls:SettingsCard.Header>
                     <ComboBox x:Name="ThemeComboBox"
-                              Style="{StaticResource CompactComboBoxThemeStyle}"
-                              SelectionChanged="ThemeComboBox_SelectionChanged" />
+                              Style="{StaticResource CompactComboBoxThemeStyle}" />
                 </controls:SettingsCard>
 
                 <!-- 既定のアプリ: 押すと Windows に登録し、Windows の既定のアプリ画面を開く -->
@@ -97,5 +96,5 @@
                 </controls:SettingsCard>
             </StackPanel>
         </Grid>
-    </views:PageScrollHost>
+    </shared:PageScrollHost>
 </Page>

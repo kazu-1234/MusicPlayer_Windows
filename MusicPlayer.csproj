@@ -14,7 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <WindowsPackageType>None</WindowsPackageType>
     <ApplicationDefaultLanguage>ja-JP</ApplicationDefaultLanguage>
-    <Version>2.3.3</Version>
+    <Version>2.4.0</Version>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <DefineConstants>DISABLE_XAML_GENERATED_MAIN;DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION</DefineConstants>
   </PropertyGroup>
@@ -48,8 +48,11 @@
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <!-- 共通ライブラリはテンプレート側を参照する（ARCHITECTURE.md 6 章：複製後も Template の Shared を参照） -->
-    <ProjectReference Include="..\WinUiAppTemplate\Shared\WinUiShared.csproj" />
+    <!-- 共通基盤 WinUiShared は Template（..\WinUiAppTemplate\Shared）が正本。リポ単体でビルドできるようにコピーを Shared\ に同梱する。
+         直すときは Template 側を直し、scripts\sync-shared.ps1 で同期する（Shared\ を直接書き換えない） -->
+    <Compile Remove="Shared\**\*" />
+    <None Remove="Shared\**\*" />
+    <ProjectReference Include="Shared\WinUiShared.csproj" />
   </ItemGroup>
   <!--
     unpackaged（WindowsPackageType=None）の dotnet publish では、XAML をコンパイルした .xbf（App / MainWindow / 各ページ）と
@@ -61,5 +64,15 @@
       <_XamlOutput Include="$(OutDir)**\*.xbf;$(OutDir)MusicPlayer.pri" />
       <ResolvedFileToPublish Include="@(_XamlOutput)" RelativePath="%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
+  </Target>
+  <!--
+    dotnet publish（未パッケージ・自己完結）では、アプリ本体の <AssemblyName>.pri が publish フォルダへコピーされないことがある
+    （WinUiShared.pri などは入る）。.pri には XAML と .resw の文言が入っており、無いとインストール版だけが起動直後に
+    何も出さず終了する（Debug 実行は正常・ログにも例外が出ない）。publish の後にビルド出力から明示的にコピーする。
+  -->
+  <Target Name="CopyAppPriToPublishDir" AfterTargets="Publish">
+    <Copy SourceFiles="$(OutDir)$(TargetName).pri"
+          DestinationFolder="$(PublishDir)"
+          Condition="Exists('$(OutDir)$(TargetName).pri')" />
   </Target>
 </Project>

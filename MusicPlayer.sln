@@ -5,7 +5,7 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MusicPlayer", "MusicPlayer.csproj", "{5C2E8F41-7B3A-4D19-9E6C-2A8F1D3B7C55}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WinUiShared", "..\WinUiAppTemplate\Shared\WinUiShared.csproj", "{B7E4C1A0-8D2F-4E91-9C3A-1F6B0A2D4E88}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WinUiShared", "Shared\WinUiShared.csproj", "{B7E4C1A0-8D2F-4E91-9C3A-1F6B0A2D4E88}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

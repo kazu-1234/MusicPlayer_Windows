@@ -13,11 +13,17 @@ namespace MusicPlayer.Views
     {
         private readonly AppState _state = App.Runtime.AppState;
         private bool _isInitializing;
+        // テーマ選択の初期化と保存は共通部品（項目の位置と設定値の対応も共通部品が持つ）
+        private readonly ThemeComboBoxBinder _theme;
 
         public SettingsPage()
         {
             InitializeComponent();
-            CompactComboBoxHelper.AttachFitToSelectedText(ThemeComboBox);
+            _theme = new ThemeComboBoxBinder(
+                ThemeComboBox,
+                get: () => _state.Settings.ThemePreference,
+                set: value => _state.Settings.ThemePreference = value,
+                save: () => _state.Settings.Save());
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -25,11 +31,7 @@ namespace MusicPlayer.Views
             base.OnNavigatedTo(e);
             _isInitializing = true;
 
-            ThemeComboBox.Items.Clear();
-            ThemeComboBox.Items.Add(Strings.Get("Settings_Theme_System"));
-            ThemeComboBox.Items.Add(Strings.Get("Settings_Theme_Light"));
-            ThemeComboBox.Items.Add(Strings.Get("Settings_Theme_Dark"));
-            ThemeComboBox.SelectedIndex = (int)_state.Settings.ThemePreference;
+            _theme.Load();
 
             // 名前の並べ方（並びは NameSortMode の値の順）
             NameSortComboBox.Items.Clear();
@@ -73,20 +75,6 @@ namespace MusicPlayer.Views
         {
             LibraryFoldersList.ItemsSource = _state.Settings.LibraryFolders.ToList();
             RipFolderText.Text = _state.Settings.RipFolder;
-        }
-
-        private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_isInitializing || ThemeComboBox.SelectedIndex < 0)
-                return;
-
-            var preference = (AppThemePreference)ThemeComboBox.SelectedIndex;
-            if (preference == _state.Settings.ThemePreference)
-                return;
-
-            ThemeService.SetPreference(preference);
-            _state.Settings.ThemePreference = preference;
-            _state.Settings.Save();
         }
 
         /// <summary>ライブラリフォルダを追加して、すぐに走査し直す。</summary>
