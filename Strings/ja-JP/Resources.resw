@@ -196,6 +196,9 @@
   <data name="Update_Failed" xml:space="preserve">
     <value>更新失敗: {0}</value>
   </data>
+  <data name="Update_HashMismatch" xml:space="preserve">
+    <value>ダウンロードしたファイルがリリースの内容と一致しません。Release ページから手動で更新してください。</value>
+  </data>
   <data name="Info_SectionThirdParty.Text" xml:space="preserve">
     <value>サードパーティ</value>
   </data>
