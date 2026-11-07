@@ -103,11 +103,18 @@ namespace MusicPlayer.Services
         public IReadOnlyList<int> PlayOrderSourceIndexes =>
             OrderedItems().Where(i => TrackOf(i) != null).Select(SourceIndexOf).ToList();
 
-        public bool IsPlaying => _player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
+        /// <summary>
+        /// 終了処理で MediaPlayer を破棄したか。破棄した後に再生バーの時刻更新タイマーなどが 1 回だけ動くことがあり、
+        /// そのとき PlaybackSession に触ると COMException（0x80004004）になってログに「unhandled」が残っていた。
+        /// 破棄後は MediaPlayer に触らず、停止中・0 秒として答える。
+        /// </summary>
+        private bool _disposed;
 
-        public TimeSpan Position => _player.PlaybackSession.Position;
+        public bool IsPlaying => !_disposed && _player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
 
-        public TimeSpan Duration => _player.PlaybackSession.NaturalDuration;
+        public TimeSpan Position => _disposed ? TimeSpan.Zero : _player.PlaybackSession.Position;
+
+        public TimeSpan Duration => _disposed ? TimeSpan.Zero : _player.PlaybackSession.NaturalDuration;
 
         public bool HasQueue => _list.Items.Count > 0;
 
@@ -140,7 +147,7 @@ namespace MusicPlayer.Services
         /// <summary>音量（0〜100）。</summary>
         public double Volume
         {
-            get => _player.Volume * 100;
+            get => _disposed ? _settings.Volume : _player.Volume * 100;
             set
             {
                 _player.Volume = Math.Clamp(value, 0, 100) / 100.0;
@@ -539,6 +546,9 @@ namespace MusicPlayer.Services
 
         public void Dispose()
         {
+            if (_disposed)
+                return;
+            _disposed = true;
             DetachList(_list);
             _player.Dispose();
         }
@@ -660,6 +670,11 @@ namespace MusicPlayer.Services
             _tracksById.TryGetValue(IdOf(item), out var track) ? track : null;
 
         /// <summary>MediaPlayer のイベントは別スレッドから来るので UI スレッドへ移す。</summary>
-        private void OnUi(Action action) => _ui.TryEnqueue(() => action());
+        /// <summary>破棄した後に届いた通知は捨てる（受け取った画面が破棄済みの MediaPlayer に触らないように）。</summary>
+        private void OnUi(Action action) => _ui.TryEnqueue(() =>
+        {
+            if (!_disposed)
+                action();
+        });
     }
 }
