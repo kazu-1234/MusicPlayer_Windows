@@ -82,6 +82,9 @@
                 </Grid>
                 <Button x:Uid="Tag_ChangeCover" HorizontalAlignment="Stretch" Click="ChangeCoverButton_Click" />
                 <CheckBox x:Name="AutoCoverCheck" x:Uid="Rip_AutoCover" Checked="AutoCoverCheck_Changed" Unchecked="AutoCoverCheck_Changed" />
+                <!-- 埋め込む大きさ（長辺）。初期値と上限はその画像の元の大きさ。小さくしたときだけ縮めて埋め込む -->
+                <NumberBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False"
+                           SmallChange="100" LargeChange="500" ValidationMode="InvalidInputOverwritten" />
             </StackPanel>
             <Grid Grid.Column="1" ColumnSpacing="{StaticResource ControlRowSpacing}" RowSpacing="8">
                 <Grid.ColumnDefinitions>

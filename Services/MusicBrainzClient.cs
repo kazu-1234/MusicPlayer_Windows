@@ -178,7 +178,11 @@ namespace MusicPlayer.Services
         /// Windows メディア プレーヤーで取り込んだ曲と同じく高解像度で埋め込むため、原寸（front）を取り、
         /// 大きすぎるときだけ AppConfig.EmbeddedCoverMaxSize に縮める。
         /// </summary>
-        public static async Task<byte[]?> GetCoverAsync(string releaseId, CancellationToken token)
+        /// <param name="fitForEmbedding">
+        /// true なら AppConfig.EmbeddedCoverMaxSize を超える画像を縮める（タグ編集用）。
+        /// false なら取ったままの画像を返す（CD 取り込みは、大きさを画面で選んでから埋め込むため）。
+        /// </param>
+        public static async Task<byte[]?> GetCoverAsync(string releaseId, CancellationToken token, bool fitForEmbedding = true)
         {
             if (string.IsNullOrEmpty(releaseId))
                 return null;
@@ -186,7 +190,9 @@ namespace MusicPlayer.Services
             // まず原寸（WMP と同じ高解像度）。時間切れ・失敗したら縮小版（front-1200）でやり直す
             byte[]? data = await TryDownloadCoverAsync($"https://coverartarchive.org/release/{releaseId}/front", token)
                            ?? await TryDownloadCoverAsync($"https://coverartarchive.org/release/{releaseId}/front-{AppConfig.CoverFallbackSize}", token);
-            return data == null ? null : await ImageUtil.FitForEmbeddingAsync(data);
+            if (data == null)
+                return null;
+            return fitForEmbedding ? await ImageUtil.FitForEmbeddingAsync(data) : data;
         }
 
         /// <summary>

@@ -450,6 +450,9 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Tag_MultipleValues" xml:space="preserve">
     <value>(Multiple values)</value>
   </data>
+  <data name="Rip_CoverSize.Header" xml:space="preserve">
+    <value>Art size (px)</value>
+  </data>
   <data name="Rip_AutoCover.Content" xml:space="preserve">
     <value>Get album art automatically</value>
   </data>

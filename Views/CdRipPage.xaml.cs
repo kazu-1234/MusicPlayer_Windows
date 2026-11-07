@@ -391,8 +391,41 @@ namespace MusicPlayer.Views
             // 取っている間に別の候補を選んだ・自動取得を切ったときは、古い結果で上書きしない
             if (ReleaseCombo.SelectedIndex != index || !_state.Settings.RipAutoCover)
                 return;
+            await SetCoverAsync(cover);
+        }
+
+        /// <summary>
+        /// 表示・取り込みに使うアルバムアートを替える。大きさの入力欄には、その画像の元の大きさ（長辺）を入れ、
+        /// それより大きい値は入れられないようにする（拡大はしない）。画像が無ければ入力欄は使えなくする。
+        /// </summary>
+        private async Task SetCoverAsync(byte[]? cover)
+        {
             _cover = cover;
-            CoverImage.Source = _cover == null ? null : await ToBitmapAsync(_cover);
+            CoverImage.Source = cover == null ? null : await ToBitmapAsync(cover);
+            var (_, width, height, _) = cover == null ? ("", 0u, 0u, 0u) : FlacWmpWriter.ReadImageInfo(cover);
+            uint longSide = Math.Max(width, height);
+            CoverSizeBox.IsEnabled = longSide > 0;
+            // 先に上限を広げてから下限・上限を入れる（前の画像の上限が新しい下限より小さいと、値が途中で切り詰められるため）
+            CoverSizeBox.Maximum = double.MaxValue;
+            CoverSizeBox.Minimum = Math.Min(AppConfig.RipCoverMinSize, Math.Max(1, (int)longSide));
+            CoverSizeBox.Maximum = longSide > 0 ? longSide : double.MaxValue;
+            CoverSizeBox.Value = longSide > 0 ? longSide : double.NaN;
+        }
+
+        /// <summary>
+        /// 取り込みで埋め込む画像。入力欄の大きさが元の大きさ以上（または未入力）なら、画像は手を加えずにそのまま
+        /// （Mp3tag と同じく再圧縮しない）。小さい値のときだけ、その長辺に縮めた JPEG にする。
+        /// </summary>
+        private async Task<byte[]?> CoverForEmbeddingAsync()
+        {
+            if (_cover == null)
+                return null;
+            var (_, width, height, _) = FlacWmpWriter.ReadImageInfo(_cover);
+            uint longSide = Math.Max(width, height);
+            double size = CoverSizeBox.Value;
+            if (double.IsNaN(size) || longSide == 0 || size >= longSide)
+                return _cover;
+            return await ImageUtil.ResizeToJpegAsync(_cover, (uint)Math.Max(AppConfig.RipCoverMinSize, size), AppConfig.EmbeddedCoverJpegQuality);
         }
 
         /// <summary>
@@ -438,8 +471,9 @@ namespace MusicPlayer.Views
         /// </summary>
         private static async Task<byte[]?> FindCoverAsync(CdReleaseInfo release)
         {
+            // 取り込み時に大きさを選ぶので、ここでは縮めずに元の大きさのまま取る
             if (release.ReleaseId.Length > 0)
-                return await MusicBrainzClient.GetCoverAsync(release.ReleaseId, CancellationToken.None);
+                return await MusicBrainzClient.GetCoverAsync(release.ReleaseId, CancellationToken.None, fitForEmbedding: false);
             if (release.Title.Length == 0)
                 return null;
 
@@ -448,7 +482,7 @@ namespace MusicPlayer.Views
                 // 1 件目に表紙が無ければ諦める（別のアルバムの表紙を拾わないため）
                 var found = await MusicBrainzClient.SearchReleasesAsync(release.Title, release.Artist, CancellationToken.None);
                 if (found.Count > 0)
-                    return await MusicBrainzClient.GetCoverAsync(found[0].ReleaseId, CancellationToken.None);
+                    return await MusicBrainzClient.GetCoverAsync(found[0].ReleaseId, CancellationToken.None, fitForEmbedding: false);
             }
             catch (Exception ex)
             {
@@ -465,9 +499,8 @@ namespace MusicPlayer.Views
             if (path == null)
                 return;
 
-            // 大きすぎる画像は埋め込み用の上限（AppConfig.EmbeddedCoverMaxSize）まで縮める
-            _cover = await ImageUtil.FitForEmbeddingAsync(await File.ReadAllBytesAsync(path));
-            CoverImage.Source = await ToBitmapAsync(_cover);
+            // 選んだ画像は元のまま持ち、大きさの入力欄にその元の大きさを出す（縮めるかは取り込み時に決める）
+            await SetCoverAsync(await File.ReadAllBytesAsync(path));
         }
 
         private static async Task<BitmapImage> ToBitmapAsync(byte[] data)
@@ -509,9 +542,9 @@ namespace MusicPlayer.Views
             uint.TryParse(DiscBox.Text.Trim(), out uint discNo);
             uint.TryParse(DiscCountBox.Text.Trim(), out uint discCount);
             string genre = GenreBox.Text.Trim();
-            byte[]? cover = _cover;
+            byte[]? cover = await CoverForEmbeddingAsync();
 
-            // 保存先: <ルート>\<形式>\<アーティスト>\<アルバム>\NN 曲名.ext
+            // 保存先: <ルート>\<形式>\<アーティスト>\<アルバム>\曲名.ext
             // フォルダ名はアルバム名だけにする（複数枚組でも [Disc N] は付けない。ディスク番号はタグに入る）
             string albumFolderName = PlaylistService.SanitizeFileName(album.Length > 0 ? album : Strings.Get("Common_UnknownAlbum"));
             string folder = Path.Combine(_state.Settings.RipFolder, AudioFormatInfo.FolderName(format),
@@ -556,6 +589,20 @@ namespace MusicPlayer.Views
                     var readProgress = new Progress<double>(p => item.Progress = p * readShare);
                     int badSectors = await CdRipService.RipTrackToWavAsync(_disc, item.Index, wav, readProgress, token);
 
+                    // FLAC は WMP で取り込んで Mp3tag でジャケットを入れたファイルと同じ形で書く（FlacWmpWriter）
+                    var wmpTags = new FlacWmpTags
+                    {
+                        Title = title,
+                        CdToc = _disc.WmpToc,
+                        Artist = item.Artist.Trim().Length > 0 ? item.Artist.Trim() : albumArtist,
+                        Album = album,
+                        Genre = genre,
+                        AlbumArtist = albumArtist,
+                        Year = year,
+                        TrackNumber = (uint)item.Number,
+                        // 1 枚ものは WMP と同じくディスク番号を書かない
+                        DiscNumber = discCount > 1 ? discNo : 0
+                    };
                     var edit = new TagEdit
                     {
                         Title = title,
@@ -590,7 +637,10 @@ namespace MusicPlayer.Views
                                 File.Move(wav, dest, overwrite: true);
                             }
 
-                            TagService.Write(dest, edit);
+                            if (format == AudioFormat.Flac)
+                                FlacWmpWriter.Write(dest, wmpTags, cover);
+                            else
+                                TagService.Write(dest, edit);
                             lock (outputs) outputs.Add(dest);
                             DispatcherQueue.TryEnqueue(() =>
                             {
