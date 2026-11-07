@@ -383,7 +383,7 @@ namespace MusicPlayer.Services
                                   ? "dir:" + Path.GetDirectoryName(t.Path)?.ToLowerInvariant()
                                   : "aa:" + t.AlbumArtist.ToLowerInvariant())
                               + "|" + t.DisplayAlbum.ToLowerInvariant() + "|" + t.Format)
-                .Select(g =>
+                .SelectMany(g =>
                 {
                     var list = g.ToList();
                     // 共演表記（AI Feat. カンナ など）の主アーティストを、このアルバムの中での出現数から決める
@@ -391,12 +391,29 @@ namespace MusicPlayer.Services
                     foreach (var t in list)
                         t.PrimaryArtist = primaryOf(t.DisplayArtist);
 
-                    var album = new Album(g.Key, list[0].DisplayAlbum, AlbumArtistOf(list, primaryOf), list[0].Format, list);
-                    album.TitleReading = list[0].AlbumReading;
-                    album.ArtistReading = ReadingService.For(album.Artist);
-                    return album;
+                    // アルバム名もアルバムアーティストも無い曲は、フォルダだけでまとまっている（いろいろな曲を詰め込んだフォルダなど）。
+                    // そのままだと別のアーティストの曲が 1 枚の「不明なアルバム」に入り、各アーティストのページにも
+                    // 他人の曲が並んでしまうので、主アーティストごとの「不明なアルバム」に分ける。
+                    // 主アーティストが 1 人だけなら分けず、キーも今までのまま（表示・再生元の識別子を変えないため）
+                    bool folderOnly = g.Key.StartsWith("dir:", StringComparison.Ordinal)
+                                      && list.All(t => string.IsNullOrWhiteSpace(t.Album));
+                    var parts = folderOnly
+                        ? list.GroupBy(t => t.PrimaryArtist, StringComparer.OrdinalIgnoreCase).ToList()
+                        : null;
+                    if (parts == null || parts.Count <= 1)
+                        return new[] { MakeAlbum(g.Key, list, primaryOf) };
+
+                    return parts.Select(p => MakeAlbum(g.Key + "|pa:" + p.Key.ToLowerInvariant(), p.ToList(), primaryOf)).ToArray();
                 })
                 .ToList();
+
+            static Album MakeAlbum(string key, List<Track> list, Func<string, string> primaryOf)
+            {
+                var album = new Album(key, list[0].DisplayAlbum, AlbumArtistOf(list, primaryOf), list[0].Format, list);
+                album.TitleReading = list[0].AlbumReading;
+                album.ArtistReading = ReadingService.For(album.Artist);
+                return album;
+            }
             albums = SortService.Sort(albums, byName);
 
             var albumOfTrack = new Dictionary<Track, Album>();
