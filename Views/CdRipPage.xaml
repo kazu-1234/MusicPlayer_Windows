@@ -11,8 +11,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <TextBlock x:Uid="Page_CdRip" Style="{StaticResource PageTitleTextStyle}" />
 
@@ -24,7 +24,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <ComboBox x:Name="DriveCombo" x:Uid="Rip_Drive" MinWidth="100" />
+            <ComboBox x:Name="DriveCombo" x:Uid="Rip_Drive" MinWidth="100" DropDownOpened="DriveCombo_DropDownOpened" />
             <Button x:Name="ReadButton" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" Click="ReadButton_Click">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE958;" FontSize="14" />
@@ -41,10 +41,34 @@
                       SelectionChanged="ReleaseCombo_SelectionChanged" IsEnabled="False" />
         </Grid>
 
-        <InfoBar x:Name="MessageBar" Grid.Row="2" IsOpen="False" IsClosable="True" Margin="0,0,0,8" />
+        <!-- 出力形式 / 品質 / 保存先 / 開始（ドライブの行のすぐ下にまとめる） -->
+        <Grid Grid.Row="2" ColumnSpacing="{StaticResource ControlRowSpacing}" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" MinWidth="130" SelectionChanged="FormatCombo_SelectionChanged" />
+            <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" MinWidth="200" SelectionChanged="PresetCombo_SelectionChanged" />
+            <TextBox x:Name="OutputBox" x:Uid="Convert_Output" Grid.Column="2" IsReadOnly="True" />
+            <Button Grid.Column="3" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                <Button x:Name="RipButton" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="RipButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE896;" FontSize="14" />
+                        <TextBlock x:Uid="Rip_Start" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CancelButton" x:Uid="Button_Cancel" IsEnabled="False" Click="CancelButton_Click" />
+            </StackPanel>
+        </Grid>
+
+        <InfoBar x:Name="MessageBar" Grid.Row="3" IsOpen="False" IsClosable="True" Margin="0,0,0,8" />
 
         <!-- アルバム情報 + ジャケット -->
-        <Grid Grid.Row="3" ColumnSpacing="16" Margin="0,0,0,8">
+        <Grid Grid.Row="4" ColumnSpacing="16" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -80,7 +104,7 @@
         </Grid>
 
         <!-- トラック一覧（チェックしたものだけ取り込む。曲名・アーティストは直接編集できる） -->
-        <ListView x:Name="TracksList" Grid.Row="4" SelectionMode="None"
+        <ListView x:Name="TracksList" Grid.Row="5" SelectionMode="None" Margin="0,0,0,16"
                   BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="6">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:RipTrackItem">
@@ -106,31 +130,7 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
-        <TextBlock x:Name="EmptyText" Grid.Row="4" x:Uid="Rip_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <TextBlock x:Name="EmptyText" Grid.Row="5" x:Uid="Rip_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-        <!-- 出力形式 / 品質 / 保存先 / 開始 -->
-        <Grid Grid.Row="5" ColumnSpacing="{StaticResource ControlRowSpacing}" Margin="0,12,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" MinWidth="130" SelectionChanged="FormatCombo_SelectionChanged" />
-            <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" MinWidth="200" SelectionChanged="PresetCombo_SelectionChanged" />
-            <TextBox x:Name="OutputBox" x:Uid="Convert_Output" Grid.Column="2" IsReadOnly="True" />
-            <Button Grid.Column="3" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                <Button x:Name="RipButton" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="RipButton_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE896;" FontSize="14" />
-                        <TextBlock x:Uid="Rip_Start" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="CancelButton" x:Uid="Button_Cancel" IsEnabled="False" Click="CancelButton_Click" />
-            </StackPanel>
-        </Grid>
     </Grid>
 </Page>

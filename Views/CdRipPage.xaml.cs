@@ -76,10 +76,22 @@ namespace MusicPlayer.Views
         private CancellationTokenSource? _cts;
         private bool _initializing;
 
+        /// <summary>「CD ドライブが見つかりません」を出しているか（ドライブが見つかったら消すため）。</summary>
+        private bool _noDriveShown;
+
+        /// <summary>
+        /// ドライブが 1 台も無いあいだ、AppConfig.CdDrivePollMs ごとに探し直すタイマー。
+        /// USB ドライブを後からつないだときや認識が遅れたときに、画面を開き直さなくても使えるようにする。
+        /// </summary>
+        private readonly DispatcherTimer _drivePollTimer = new() { Interval = TimeSpan.FromMilliseconds(AppConfig.CdDrivePollMs) };
+
         public CdRipPage()
         {
             InitializeComponent();
             TracksList.ItemsSource = _tracks;
+            _drivePollTimer.Tick += (_, _) => RefreshDrives();
+            // 表示していないあいだは探さない（ページはキャッシュされて残るため、離れたら止める）
+            Unloaded += (_, _) => _drivePollTimer.Stop();
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -89,14 +101,6 @@ namespace MusicPlayer.Views
                 return; // 取り込み中に戻ってきたときは表示をそのまま保つ
 
             _initializing = true;
-            var selectedDrive = DriveCombo.SelectedItem as string;
-            DriveCombo.Items.Clear();
-            foreach (char d in CdRipService.GetDrives())
-                DriveCombo.Items.Add($"{d}:");
-            DriveCombo.SelectedItem = selectedDrive != null && DriveCombo.Items.Contains(selectedDrive) ? selectedDrive : null;
-            if (DriveCombo.SelectedIndex < 0 && DriveCombo.Items.Count > 0)
-                DriveCombo.SelectedIndex = 0;
-
             FormatCombo.Items.Clear();
             foreach (var f in Formats)
                 FormatCombo.Items.Add(AudioFormatInfo.DisplayName(f));
@@ -105,11 +109,62 @@ namespace MusicPlayer.Views
             _initializing = false;
 
             OutputBox.Text = _state.Settings.RipFolder;
+            RefreshDrives();
+            UpdateRipButton();
+        }
+
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        {
+            base.OnNavigatedFrom(e);
+            _drivePollTimer.Stop();
+        }
+
+        /// <summary>ドライブの一覧を開いたときも探し直す（後からつないだドライブを選べるように）。</summary>
+        private void DriveCombo_DropDownOpened(object? sender, object e) => RefreshDrives();
+
+        /// <summary>
+        /// CD ドライブの一覧を作り直す（選んでいたドライブはそのまま）。
+        /// 以前はページを開いたときにしか作っておらず、そのとき見つからないと「見つかりません」が出たまま
+        /// 読み込みボタンも押せなかった。見つかったらメッセージを消してボタンを有効にする。
+        /// </summary>
+        private void RefreshDrives()
+        {
+            if (_cts != null)
+                return; // 取り込み中はドライブの選択を変えない
+
+            var drives = CdRipService.GetDrives().Select(d => $"{d}:").ToList();
+            var current = DriveCombo.Items.Cast<string>().ToList();
+            if (!drives.SequenceEqual(current))
+            {
+                var selectedDrive = DriveCombo.SelectedItem as string;
+                DriveCombo.Items.Clear();
+                foreach (string d in drives)
+                    DriveCombo.Items.Add(d);
+                DriveCombo.SelectedItem = selectedDrive != null && drives.Contains(selectedDrive) ? selectedDrive : null;
+            }
+            if (DriveCombo.SelectedIndex < 0 && DriveCombo.Items.Count > 0)
+                DriveCombo.SelectedIndex = 0;
+
             bool hasDrive = DriveCombo.Items.Count > 0;
             ReadButton.IsEnabled = EjectButton.IsEnabled = hasDrive;
             if (!hasDrive)
-                ShowMessage(InfoBarSeverity.Warning, Strings.Get("Rip_NoDrive"));
-            UpdateRipButton();
+            {
+                if (!_noDriveShown)
+                    ShowMessage(InfoBarSeverity.Warning, Strings.Get("Rip_NoDrive"));
+                _noDriveShown = true;
+                // 見つかるまで探し続ける
+                if (!_drivePollTimer.IsEnabled)
+                    _drivePollTimer.Start();
+            }
+            else
+            {
+                _drivePollTimer.Stop();
+                if (_noDriveShown)
+                {
+                    _noDriveShown = false;
+                    MessageBar.IsOpen = false;
+                }
+            }
         }
 
         private AudioFormat SelectedFormat => Formats[Math.Max(0, FormatCombo.SelectedIndex)];
@@ -171,6 +226,7 @@ namespace MusicPlayer.Views
 
         private void ShowMessage(InfoBarSeverity severity, string message)
         {
+            _noDriveShown = false; // 別のメッセージで上書きしたら、ドライブが見つかっても消さない
             MessageBar.Severity = severity;
             MessageBar.Message = message;
             MessageBar.IsOpen = true;
@@ -191,6 +247,7 @@ namespace MusicPlayer.Views
 
         private async Task ReadButton_ClickAsync(object sender, RoutedEventArgs e)
         {
+            RefreshDrives(); // 押した時点のドライブで読む（つなぎ直したドライブにも対応）
             if (SelectedDrive is not char drive)
                 return;
 
@@ -234,25 +291,46 @@ namespace MusicPlayer.Views
             }
         }
 
-        /// <summary>MusicBrainz で候補を探す。見つからなければ手入力してもらう。</summary>
+        /// <summary>
+        /// MusicBrainz で候補を探す。見つからない（または取得に失敗した）ときは gnudb を予備として探す。
+        /// どちらにも無ければ手入力してもらう。
+        /// </summary>
         private async Task LookupAsync()
         {
             if (_disc == null)
                 return;
 
+            string? mbError = null;
             try
             {
                 _releases = await MusicBrainzClient.LookupAsync(_disc.DiscId, _disc.TocQuery, _disc.AudioTracks.Count, CancellationToken.None);
             }
             catch (Exception ex)
             {
-                ShowMessage(InfoBarSeverity.Warning, Strings.Get("Rip_LookupFailed") + " " + ex.Message);
-                return;
+                _releases = new List<CdReleaseInfo>();
+                mbError = ex.Message;
+                AppRuntime.AppendLifetimeLog($"cd-lookup-musicbrainz-failed {ex.GetType().Name}: {ex.Message}");
             }
 
             if (_releases.Count == 0)
             {
-                ShowMessage(InfoBarSeverity.Informational, Strings.Get("Rip_NotFound"));
+                try
+                {
+                    _releases = await GnudbClient.LookupAsync(_disc, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    // 予備の取得先の失敗は記録だけ（MusicBrainz の結果に応じたメッセージを出す）
+                    AppRuntime.AppendLifetimeLog($"cd-lookup-gnudb-failed {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+
+            if (_releases.Count == 0)
+            {
+                if (mbError != null)
+                    ShowMessage(InfoBarSeverity.Warning, Strings.Get("Rip_LookupFailed") + " " + mbError);
+                else
+                    ShowMessage(InfoBarSeverity.Informational, Strings.Get("Rip_NotFound"));
                 return;
             }
 
@@ -291,9 +369,34 @@ namespace MusicPlayer.Views
                 }
             }
 
-            _cover = await MusicBrainzClient.GetCoverAsync(release.ReleaseId, CancellationToken.None);
+            _cover = await FindCoverAsync(release);
             if (ReleaseCombo.SelectedIndex == index)
                 CoverImage.Source = _cover == null ? null : await ToBitmapAsync(_cover);
+        }
+
+        /// <summary>
+        /// 候補のジャケットを取る。gnudb の候補には MusicBrainz の ID が無いので、
+        /// アルバム名とアーティストで MusicBrainz を検索し、最初に見つかったアルバムの表紙を使う。無ければ null。
+        /// </summary>
+        private static async Task<byte[]?> FindCoverAsync(CdReleaseInfo release)
+        {
+            if (release.ReleaseId.Length > 0)
+                return await MusicBrainzClient.GetCoverAsync(release.ReleaseId, CancellationToken.None);
+            if (release.Title.Length == 0)
+                return null;
+
+            try
+            {
+                // 1 件目に表紙が無ければ諦める（別のアルバムの表紙を拾わないため）
+                var found = await MusicBrainzClient.SearchReleasesAsync(release.Title, release.Artist, CancellationToken.None);
+                if (found.Count > 0)
+                    return await MusicBrainzClient.GetCoverAsync(found[0].ReleaseId, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                AppRuntime.AppendLifetimeLog($"cd-cover-search-failed {ex.GetType().Name}: {ex.Message}");
+            }
+            return null;
         }
 
         private void ChangeCoverButton_Click(object sender, RoutedEventArgs e) => SafeAsync.Run(() => ChangeCoverButton_ClickAsync(sender, e), XamlRoot, "ChangeCoverButton_Click");

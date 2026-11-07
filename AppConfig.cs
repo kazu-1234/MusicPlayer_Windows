@@ -202,6 +202,29 @@ namespace MusicPlayer
         /// <summary>読み取りエラー時の再試行回数。</summary>
         public const int CdReadRetries = 4;
 
+        /// <summary>
+        /// CD 取り込みの画面で CD ドライブが 1 台も見つからないとき、ドライブを探し直す間隔（ミリ秒）。
+        /// USB ドライブを後からつないだ・認識が遅れたときに、画面を開き直さなくても使えるようにするため。
+        /// </summary>
+        public const int CdDrivePollMs = 2000;
+
+        // ───────── gnudb（MusicBrainz に無い CD の予備の曲情報） ─────────
+
+        /// <summary>gnudb（旧 freedb 互換の CD データベース）の CDDB over HTTP の窓口。</summary>
+        public const string GnudbUrl = "https://gnudb.gnudb.org/~cddb/cddb.cgi";
+
+        /// <summary>
+        /// CDDB の hello（利用者名・ホスト名・アプリ名・版）。個人のメールアドレスは送らず、アプリ名と GitHub だけを名乗る。
+        /// 空白は URL では + になるので、各項目に空白を入れない。
+        /// </summary>
+        public const string GnudbHello = "musicplayer github.com/kazu-1234 MusicPlayer 2";
+
+        /// <summary>gnudb の候補を読みに行く最大件数（候補ごとに 1 回ずつ問い合わせるため、多すぎると遅くなる）。</summary>
+        public const int GnudbMaxCandidates = 5;
+
+        /// <summary>gnudb への 1 回の問い合わせの待ち時間の上限（秒）。</summary>
+        public const int GnudbTimeoutSeconds = 15;
+
         // ───────── MusicBrainz ─────────
 
         /// <summary>MusicBrainz API の User-Agent（規約で連絡先付きの UA が必須）。</summary>

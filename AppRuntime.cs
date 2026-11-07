@@ -32,6 +32,9 @@ namespace MusicPlayer
         }
 
         public AppState AppState => _appState;
+
+        /// <summary>ライブラリのキャッシュを読み終えたら完了する（起動時に前回のアルバム・アーティストを開き直すのに使う）。</summary>
+        public Task LibraryCacheLoaded => _libraryCacheLoaded.Task;
         public Settings Settings => _settings;
 
         /// <summary>現在のメインウィンドウの ID（ファイル選択ダイアログの親に使う）。</summary>

@@ -72,6 +72,20 @@ namespace MusicPlayer
         /// <summary>サイドバーの「編集」を開いているか。</summary>
         public bool NavEditExpanded { get; set; } = true;
 
+        // ───────── 前回の音楽ページ（次の起動で同じページから始める） ─────────
+
+        /// <summary>最後に開いていた音楽のページ（"Library" / "NowPlaying" / "Playlist" / "Album" / "Artist"）。</summary>
+        public string LastMusicPage { get; set; } = "Library";
+
+        /// <summary>LastMusicPage の対象（プレイリストのパス・アルバムの Key・アーティスト名。ライブラリ・再生中は ""）。</summary>
+        public string LastMusicPageParam { get; set; } = "";
+
+        /// <summary>ライブラリで一番上に見えていた項目の見出し（"B" など。"" = 一番上から）。</summary>
+        public string LibraryScrollHeader { get; set; } = "";
+
+        /// <summary>LibraryScrollHeader を保存したときのタブ（Songs / Albums / Artists）。違うタブでは使わない。</summary>
+        public string LibraryScrollView { get; set; } = "";
+
         // ───────── CD 取り込み ─────────
 
         public string RipFolder { get; set; } = AppConfig.DefaultRipFolder;

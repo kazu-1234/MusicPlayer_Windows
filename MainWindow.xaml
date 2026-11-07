@@ -51,13 +51,6 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <!-- Android 版への同期（単一項目） -->
-                <NavigationViewItem x:Uid="Nav_Sync" Tag="Sync">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE895;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-
                 <!-- 編集系は同じウィンドウ内のページとして切り替える。「プレイリスト」と同じくシェブロン・文字の押下で折りたためる。
                      開閉は前回終了時の状態をコードビハインドで復元する（Settings.NavEditExpanded） -->
                 <NavigationViewItem x:Name="NavItemEdit" x:Uid="Nav_Edit" SelectsOnInvoked="False">
@@ -84,6 +77,12 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
+                <!-- Android 版への同期（単一項目）。「情報」の上に固定する -->
+                <NavigationViewItem x:Uid="Nav_Sync" Tag="Sync">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE895;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Uid="Nav_Info" Tag="Info">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE946;" />

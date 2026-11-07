@@ -122,6 +122,7 @@ namespace MusicPlayer.Views
         {
             base.OnNavigatedFrom(e);
             ScrollMemory.Save(this, null, CurrentView, CurrentList);
+            SaveScrollHeader();
             // キャッシュされたページでも、表示していない間は更新を受けない（無駄な再描画を避ける）
             _state.Library.Changed -= Library_Changed;
             _state.Library.ScanStateChanged -= UpdateScanState;
@@ -199,6 +200,85 @@ namespace MusicPlayer.Views
             }
 
             EmptyText.Visibility = count == 0 && !_state.Library.IsScanning ? Visibility.Visible : Visibility.Collapsed;
+            if (count > 0)
+                RestoreStartupScroll();
+        }
+
+        // ───────── 起動時のスクロール位置（読みの見出し単位） ─────────
+
+        /// <summary>
+        /// 起動後にまだ戻していない、前回一番上に見えていた見出し（null = 戻し済み・戻さない）。
+        /// キャッシュの読み込み前は一覧が空なので、最初に項目が入ったときに 1 回だけ戻す。
+        /// </summary>
+        private string? _pendingScrollHeader = StartupScrollHeader();
+
+        /// <summary>保存してある見出しを、保存したときと同じタブを開いたときだけ使う。</summary>
+        private static string? StartupScrollHeader()
+        {
+            var s = App.Runtime.Settings;
+            return s.LibraryScrollHeader.Length > 0 && s.LibraryScrollView == s.LibraryView ? s.LibraryScrollHeader : null;
+        }
+
+        /// <summary>
+        /// 今の一覧で一番上に見えている項目の見出しを設定に入れる（保存は終了時）。
+        /// アルバム・アーティストは一覧の見出しと同じ区切り、曲は名前・アーティスト・アルバム順のときの頭文字。
+        /// 起動直後の位置を戻す前（まだ一覧が空など）は、前回の値をそのまま残す。
+        /// </summary>
+        public void SaveScrollHeader()
+        {
+            if (_pendingScrollHeader != null)
+                return;
+            var list = CurrentList;
+            int first = list.ItemsPanelRoot switch
+            {
+                ItemsStackPanel stack => stack.FirstVisibleIndex,
+                ItemsWrapGrid grid => grid.FirstVisibleIndex,
+                _ => -1
+            };
+            string header = first >= 0 && first < list.Items.Count ? HeaderOf(list.Items[first]) ?? "" : "";
+            _state.Settings.LibraryScrollHeader = header;
+            _state.Settings.LibraryScrollView = CurrentView;
+        }
+
+        /// <summary>前回の見出しを持つ最初の項目が一番上に来るようにスクロールする（起動後に 1 回だけ）。</summary>
+        private void RestoreStartupScroll()
+        {
+            if (_pendingScrollHeader is not { } header)
+                return;
+            _pendingScrollHeader = null;
+
+            var list = CurrentList;
+            object? target = list.Items.FirstOrDefault(item => HeaderOf(item) == header);
+            if (target == null)
+                return;
+            // 一覧の配置が終わってから動かす（ItemsSource を入れた直後はまだ行が無い）
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => list.ScrollIntoView(target, ScrollIntoViewAlignment.Leading));
+        }
+
+        /// <summary>一覧の項目の見出し（並べ替えの区切りと同じもの）。見出しを決められない並べ方なら null。</summary>
+        private string? HeaderOf(object item)
+        {
+            var settings = _state.Settings;
+            switch (item)
+            {
+                case Album album:
+                    return SortService.HeaderOf(album, Supported(settings.AlbumsSort, AlbumKeys));
+                case Artist artist:
+                    return SortService.HeaderOf(artist, Supported(settings.ArtistsSort, ArtistKeys));
+                case Track t:
+                    var spec = settings.SongsSort;
+                    var mode = spec.NameMode ?? SortService.Mode;
+                    return spec.Key switch
+                    {
+                        SortKey.Name => SortService.NameHeaderOf(t.DisplayTitle, t.TitleReading, mode),
+                        SortKey.Artist => SortService.NameHeaderOf(t.DisplayArtist, t.ArtistReading, mode),
+                        SortKey.Album => SortService.NameHeaderOf(t.DisplayAlbum, t.AlbumReading, mode),
+                        _ => null // 年・追加日などは見出しが無いので、位置は戻さない
+                    };
+                default:
+                    return null;
+            }
         }
 
         /// <summary>見出し付きのグループ一覧を GridView に渡せる形（グループ化した CollectionView）にする。</summary>
@@ -224,6 +304,8 @@ namespace MusicPlayer.Views
 
             _state.Settings.LibraryView = CurrentView;
             _state.Settings.Save();
+            // 起動時の位置を戻す前にタブを替えたら、もう戻さない（保存した見出しは前のタブのもの）
+            _pendingScrollHeader = null;
             AttachSortMenu();
             ApplyFilter();
         }

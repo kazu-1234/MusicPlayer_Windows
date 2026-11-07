@@ -26,10 +26,17 @@ namespace MusicPlayer.Services
         /// <summary>曲一覧。CD 取り込みでは対象の 1 枚分、タグ編集（GetReleaseAsync）では全ディスク分が入る。</summary>
         public List<CdTrackInfo> Tracks { get; } = new();
 
-        /// <summary>候補選択の ComboBox に出す文字列。</summary>
+        /// <summary>
+        /// 情報の取得元（"" = MusicBrainz、"gnudb" = 予備の gnudb）。gnudb の候補には ReleaseId が無いので、
+        /// ジャケットはアルバム名で MusicBrainz を検索して探す。
+        /// </summary>
+        public string Source { get; init; } = "";
+
+        /// <summary>候補選択の ComboBox に出す文字列（gnudb の候補は末尾に [gnudb] を付けて見分けられるようにする）。</summary>
         public string Display =>
             $"{Title} / {Artist}" + (Year.Length > 0 ? $" ({Year})" : "") + (Country.Length > 0 ? $" [{Country}]" : "")
-            + (DiscCount > 1 ? $" Disc {DiscNumber}/{DiscCount}" : "");
+            + (DiscCount > 1 ? $" Disc {DiscNumber}/{DiscCount}" : "")
+            + (Source.Length > 0 ? $" [{Source}]" : "");
     }
 
     public sealed class CdTrackInfo

@@ -286,8 +286,76 @@ namespace MusicPlayer
         /// </summary>
         public void PrepareAndActivate(string? initialPageTag = null)
         {
+            // 起動時（ページの指定が無いとき）は、前回閉じる前に開いていた音楽のページから始める
+            string? restorePage = initialPageTag == null && !_lastPageRestored ? _runtime.Settings.LastMusicPage : null;
+            // 最初のページを出すと、その時点でライブラリが「最後のページ」として記録されるので、対象は先に読んでおく
+            string restoreParam = _runtime.Settings.LastMusicPageParam;
+            _lastPageRestored = true;
+            if (restorePage == "NowPlaying")
+                initialPageTag = "NowPlaying";
+
             _shell.PrepareAndActivate(initialPageTag);
             UpdateNavSelection(_shell.CurrentPageTag);
+
+            if (restorePage is "Playlist" or "Album" or "Artist")
+                SafeAsync.Run(() => RestoreDetailPageAsync(restorePage, restoreParam), null, "restore-last-page");
+        }
+
+        // ───────── 前回の音楽ページ ─────────
+
+        /// <summary>前回のページの復元を済ませたか（ウィンドウを作り直したときに、もう一度戻さないため）。</summary>
+        private static bool _lastPageRestored;
+
+        /// <summary>
+        /// 前回のプレイリスト・アルバム・アーティストのページを開き直す。最初のページ（ライブラリ）の上に積むので、
+        /// 「戻る」でライブラリへ戻れる。アルバム・アーティストはライブラリのキャッシュを読んでから探す。
+        /// 見つからない（消えた・名前が変わった）ときや、その間にユーザーが別のページへ移っていたら何もしない。
+        /// </summary>
+        private async System.Threading.Tasks.Task RestoreDetailPageAsync(string page, string param)
+        {
+            if (param.Length == 0)
+                return;
+
+            object? target = null;
+            Type? pageType = null;
+            if (page == "Playlist")
+            {
+                if (File.Exists(param))
+                    (target, pageType) = (param, typeof(PlaylistDetailPage));
+            }
+            else
+            {
+                await _runtime.LibraryCacheLoaded;
+                var library = _runtime.AppState.Library;
+                if (page == "Album" && library.Albums.FirstOrDefault(a => a.Key == param) is { } album)
+                    (target, pageType) = (album, typeof(AlbumDetailPage));
+                else if (page == "Artist" && library.FindArtist(param) is { } artist)
+                    (target, pageType) = (artist, typeof(ArtistDetailPage));
+            }
+
+            // 最初のページのまま（ユーザーがまだ移動していない）ときだけ開く
+            if (target == null || pageType == null || ContentFrame.CanGoBack || ContentFrame.Content is not (LibraryPage or NowPlayingPage))
+                return;
+            ContentFrame.Navigate(pageType, target, new SuppressNavigationTransitionInfo());
+        }
+
+        /// <summary>音楽のページへ移ったら、次の起動で開き直せるよう覚える（設定・CD 取り込みなどでは上書きしない）。</summary>
+        private void RememberMusicPage(NavigationEventArgs e)
+        {
+            (string Page, string Param)? record = e.SourcePageType switch
+            {
+                Type t when t == typeof(LibraryPage) => ("Library", ""),
+                Type t when t == typeof(NowPlayingPage) => ("NowPlaying", ""),
+                Type t when t == typeof(PlaylistDetailPage) && e.Parameter is string path => ("Playlist", path),
+                Type t when t == typeof(AlbumDetailPage) && e.Parameter is Models.Album album => ("Album", album.Key),
+                Type t when t == typeof(ArtistDetailPage) && e.Parameter is Models.Artist artist => ("Artist", artist.Name),
+                _ => null
+            };
+            if (record is not { } r)
+                return;
+            // 保存は終了時（AppRuntime.OnExitCore）にまとめて行う（ページを移るたびにファイルを書かない）
+            _runtime.Settings.LastMusicPage = r.Page;
+            _runtime.Settings.LastMusicPageParam = r.Param;
         }
 
         public void NavigateToPageTag(string tag) => NavigateToPage(tag, force: false, suppressTransition: true);
@@ -301,6 +369,8 @@ namespace MusicPlayer
         /// <summary>閉じる直前（位置保存のあと）の後始末: プレイリスト一覧の購読とタスクバーのボタンを外す。</summary>
         private void OnBeforeClose()
         {
+            // ライブラリを表示したまま閉じたら、一番上に見えている見出しを覚える（次の起動で同じ位置から）
+            (ContentFrame.Content as LibraryPage)?.SaveScrollHeader();
             _runtime.AppState.Playlists.Changed -= Playlists_Changed;
             TearDownTaskbarButtons();
         }
@@ -360,6 +430,7 @@ namespace MusicPlayer
         {
             // 戻れないときはタイトルバーの戻るボタンを灰色（押せない）にする
             AppTitleBar.IsBackButtonEnabled = ContentFrame.CanGoBack;
+            RememberMusicPage(e);
 
             // プレイリスト詳細は、サイドバーの該当する子項目を選択状態にする
             _currentPlaylistPath = e.SourcePageType == typeof(PlaylistDetailPage) ? e.Parameter as string : null;
