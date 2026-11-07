@@ -450,6 +450,9 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Tag_MultipleValues" xml:space="preserve">
     <value>(複数の値)</value>
   </data>
+  <data name="Rip_AutoCover.Content" xml:space="preserve">
+    <value>アルバムアートを自動取得</value>
+  </data>
   <data name="Tag_ChangeCover.Content" xml:space="preserve">
     <value>画像を変更</value>
   </data>

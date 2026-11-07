@@ -74,6 +74,9 @@ namespace MusicPlayer.Services
     public static class MusicBrainzClient
     {
         private static readonly HttpClient Http = CreateClient();
+
+        /// <summary>アルバムアート専用（原寸画像は大きく時間がかかるので、待ち時間を長くする）。</summary>
+        private static readonly HttpClient CoverHttp = CreateClient(AppConfig.CoverDownloadTimeoutSeconds);
         private static readonly SemaphoreSlim RateGate = new(1, 1);
         private static DateTime _lastRequestUtc = DateTime.MinValue;
 
@@ -142,17 +145,31 @@ namespace MusicPlayer.Services
             if (string.IsNullOrEmpty(releaseId))
                 return null;
 
+            // まず原寸（WMP と同じ高解像度）。時間切れ・失敗したら縮小版（front-1200）でやり直す
+            byte[]? data = await TryDownloadCoverAsync($"https://coverartarchive.org/release/{releaseId}/front", token)
+                           ?? await TryDownloadCoverAsync($"https://coverartarchive.org/release/{releaseId}/front-{AppConfig.CoverFallbackSize}", token);
+            return data == null ? null : await ImageUtil.FitForEmbeddingAsync(data);
+        }
+
+        /// <summary>
+        /// 画像を 1 枚ダウンロードする。無い（404 など）・失敗・時間切れなら null。
+        /// リダイレクト先（archive.org）へは HttpClient が自動で追従する。曲情報用の Http（20 秒）では原寸画像が
+        /// 間に合わないことがあったので、待ち時間の長い専用の CoverHttp を使う。
+        /// </summary>
+        private static async Task<byte[]?> TryDownloadCoverAsync(string url, CancellationToken token)
+        {
             try
             {
-                // リダイレクト先（archive.org）へは HttpClient が自動で追従する
-                using var response = await Http.GetAsync($"https://coverartarchive.org/release/{releaseId}/front", token);
+                using var response = await CoverHttp.GetAsync(url, token);
                 if (!response.IsSuccessStatusCode)
                     return null;
-                byte[] data = await response.Content.ReadAsByteArrayAsync(token);
-                return await ImageUtil.FitForEmbeddingAsync(data);
+                return await response.Content.ReadAsByteArrayAsync(token);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
+                if (token.IsCancellationRequested)
+                    throw;
+                AppRuntime.AppendLifetimeLog($"cover-download-failed {ex.GetType().Name}: {ex.Message} ({url})");
                 return null;
             }
         }
@@ -334,9 +351,9 @@ namespace MusicPlayer.Services
             return string.Concat(array.Select(c => ((string?)c["name"] ?? "") + ((string?)c["joinphrase"] ?? "")));
         }
 
-        private static HttpClient CreateClient()
+        private static HttpClient CreateClient(int timeoutSeconds = 20)
         {
-            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd(AppConfig.MusicBrainzUserAgent);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
             return client;

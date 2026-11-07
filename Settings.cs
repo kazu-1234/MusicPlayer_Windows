@@ -92,6 +92,9 @@ namespace MusicPlayer
         public AudioFormat RipFormat { get; set; } = AudioFormat.Flac;
         public QualityPreset RipPreset { get; set; } = QualityPreset.Quality;
 
+        /// <summary>CD 取り込みで、曲情報の候補を選んだときにアルバムアートも自動で取得するか。</summary>
+        public bool RipAutoCover { get; set; } = true;
+
         // ───────── 変換 ─────────
 
         public AudioFormat ConvertFormat { get; set; } = AudioFormat.Mp3;

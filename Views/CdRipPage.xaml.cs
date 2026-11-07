@@ -109,6 +109,9 @@ namespace MusicPlayer.Views
             _initializing = false;
 
             OutputBox.Text = _state.Settings.RipFolder;
+            _initializing = true;
+            AutoCoverCheck.IsChecked = _state.Settings.RipAutoCover;
+            _initializing = false;
             RefreshDrives();
             UpdateRipButton();
         }
@@ -325,6 +328,11 @@ namespace MusicPlayer.Views
                 }
             }
 
+            else
+            {
+                await FillMissingGenreAsync();
+            }
+
             if (_releases.Count == 0)
             {
                 if (mbError != null)
@@ -369,9 +377,59 @@ namespace MusicPlayer.Views
                 }
             }
 
-            _cover = await FindCoverAsync(release);
-            if (ReleaseCombo.SelectedIndex == index)
-                CoverImage.Source = _cover == null ? null : await ToBitmapAsync(_cover);
+            // アルバムアートの自動取得がオフなら、今の画像（手で選んだもの・無し）のままにする
+            if (_state.Settings.RipAutoCover)
+                await LoadCoverAsync(index);
+        }
+
+        /// <summary>選んでいる候補のアルバムアートを取って表示する（取れなければ空）。</summary>
+        private async Task LoadCoverAsync(int index)
+        {
+            if (index < 0 || index >= _releases.Count)
+                return;
+            var cover = await FindCoverAsync(_releases[index]);
+            // 取っている間に別の候補を選んだ・自動取得を切ったときは、古い結果で上書きしない
+            if (ReleaseCombo.SelectedIndex != index || !_state.Settings.RipAutoCover)
+                return;
+            _cover = cover;
+            CoverImage.Source = _cover == null ? null : await ToBitmapAsync(_cover);
+        }
+
+        /// <summary>
+        /// 「アルバムアートを自動取得」の切り替え。オンにしたときは、選んでいる候補の画像をすぐ取る。
+        /// オフにしても、取得済みの画像は消さない（そのまま取り込みに使うか、手で替えられる）。
+        /// </summary>
+        private void AutoCoverCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_initializing)
+                return;
+            _state.Settings.RipAutoCover = AutoCoverCheck.IsChecked == true;
+            _state.Settings.Save();
+            if (_state.Settings.RipAutoCover && _cover == null)
+                SafeAsync.Run(() => LoadCoverAsync(ReleaseCombo.SelectedIndex), XamlRoot, "AutoCoverCheck_Changed");
+        }
+
+        /// <summary>
+        /// MusicBrainz にジャンルが登録されていない候補は、gnudb の同じ CD のジャンルで補う
+        /// （WMP で取り込んだ曲と同じく、ジャンルも入れるため）。gnudb にも無い・失敗したときは空のまま。
+        /// </summary>
+        private async Task FillMissingGenreAsync()
+        {
+            if (_disc == null || _releases.All(r => r.Genre.Length > 0))
+                return;
+            try
+            {
+                var gnudb = await GnudbClient.LookupAsync(_disc, CancellationToken.None);
+                string genre = gnudb.Select(r => r.Genre).FirstOrDefault(g => g.Length > 0) ?? "";
+                if (genre.Length == 0)
+                    return;
+                foreach (var r in _releases.Where(r => r.Genre.Length == 0))
+                    r.Genre = genre;
+            }
+            catch (Exception ex)
+            {
+                AppRuntime.AppendLifetimeLog($"cd-genre-gnudb-failed {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -507,7 +565,9 @@ namespace MusicPlayer.Views
                         TrackNumber = (uint)item.Number,
                         TrackCount = (uint)_tracks.Count,
                         DiscNumber = discNo,
-                        CoverImage = cover
+                        CoverImage = cover,
+                        // WMP で取り込んだ曲と同じく、CD の目次（WM/MCDI）も書く
+                        CdToc = _disc.WmpToc
                     };
 
                     // 2) 変換・タグ書き込み（CD の次の曲の読み取りと並行して裏で行う）

@@ -237,6 +237,15 @@ namespace MusicPlayer
         public const int MusicBrainzBusyRetryDelayMs = 2000;
 
         /// <summary>
+        /// アルバムアート（Cover Art Archive）の取得の待ち時間の上限（秒）。
+        /// 原寸画像は archive.org へ転送されて数 MB あり、10 秒以上かかることもあるため、曲情報（20 秒）より長くする。
+        /// </summary>
+        public const int CoverDownloadTimeoutSeconds = 60;
+
+        /// <summary>原寸画像が取れなかったときに代わりに取る縮小版の大きさ（Cover Art Archive の front-1200 など）。</summary>
+        public const int CoverFallbackSize = 1200;
+
+        /// <summary>
         /// ファイルに埋め込むジャケットの長辺の上限（px）。Windows メディア プレーヤーで取り込んだ曲と同じ 2000px。
         /// Cover Art Archive の原寸画像がこれより大きい場合だけ縮小する（小さい画像は拡大しない）。
         /// </summary>

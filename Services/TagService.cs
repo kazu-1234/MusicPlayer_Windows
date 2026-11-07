@@ -30,6 +30,9 @@ namespace MusicPlayer.Services
         /// <summary>新しいジャケット画像（JPEG / PNG のバイト列）。null なら変更しない。</summary>
         public byte[]? CoverImage { get; set; }
 
+        /// <summary>CD 取り込みで書く CD の目次（WM/MCDI。WMP で取り込んだ曲と同じ）。null なら書かない。</summary>
+        public string? CdToc { get; set; }
+
         /// <summary>true ならジャケットを削除する（CoverImage より優先）。</summary>
         public bool RemoveCover { get; set; }
 
@@ -161,7 +164,25 @@ namespace MusicPlayer.Services
                 tag.Pictures = new TagLib.IPicture[] { picture };
             }
 
+            if (!string.IsNullOrEmpty(edit.CdToc))
+                WriteCdToc(file, edit.CdToc);
+
             file.Save();
+        }
+
+        /// <summary>
+        /// CD の目次を WM/MCDI として書く（WMP で取り込んだ曲と同じ名前の項目）。
+        /// FLAC は Vorbis Comment、MP3 は ID3v2 のユーザー定義テキスト、M4A は iTunes 形式の自由項目に入れる。
+        /// </summary>
+        private static void WriteCdToc(TagLib.File file, string toc)
+        {
+            const string key = "WM/MCDI";
+            if (file.GetTag(TagLib.TagTypes.Xiph) is TagLib.Ogg.XiphComment xiph)
+                xiph.SetField(key, toc);
+            if (file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3)
+                TagLib.Id3v2.UserTextInformationFrame.Get(id3, key, true).Text = new[] { toc };
+            if (file.GetTag(TagLib.TagTypes.Apple) is TagLib.Mpeg4.AppleTag apple)
+                apple.SetDashBox("com.apple.iTunes", key, toc);
         }
 
         /// <summary>

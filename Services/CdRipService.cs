@@ -24,6 +24,12 @@ namespace MusicPlayer.Services
         /// <summary>MusicBrainz の曖昧検索用 TOC 文字列（「最初 最後 終端 開始位置…」を + でつないだもの）。</summary>
         public string TocQuery { get; set; } = "";
 
+        /// <summary>
+        /// Windows メディア プレーヤーが取り込んだ曲に書く CD の目次（WM/MCDI タグ）。
+        /// 「曲数 + 各曲の開始位置 + 終端」を 16 進で + でつないだもの（例: 3+96+4058+7B93+CC5B）。
+        /// </summary>
+        public string WmpToc { get; set; } = "";
+
         public double TrackSeconds(int index) => (TrackEndLba[index] - AudioTracks[index].StartLba) / 75.0;
     }
 
@@ -110,6 +116,12 @@ namespace MusicPlayer.Services
             var toc = new List<int> { first, last, leadOut };
             toc.AddRange(disc.AudioTracks.Select(t => t.StartLba + PregapSectors));
             disc.TocQuery = string.Join("+", toc);
+
+            // WMP と同じ形の目次（すべて 16 進・大文字・先頭の 0 なし）。位置は Disc ID と同じく先頭 2 秒を足した値
+            var wmp = new List<int> { disc.AudioTracks.Count };
+            wmp.AddRange(disc.AudioTracks.Select(t => t.StartLba + PregapSectors));
+            wmp.Add(leadOut);
+            disc.WmpToc = string.Join("+", wmp.Select(v => v.ToString("X")));
         }
 
         /// <summary>
