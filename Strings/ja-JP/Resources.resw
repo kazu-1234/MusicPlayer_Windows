@@ -450,6 +450,12 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Tag_MultipleValues" xml:space="preserve">
     <value>(複数の値)</value>
   </data>
+  <data name="Rip_RemoveHistory.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>履歴から削除</value>
+  </data>
+  <data name="Rip_RemoveHistory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>履歴から削除</value>
+  </data>
   <data name="Rip_CoverSize.Header" xml:space="preserve">
     <value>アートの大きさ (px)</value>
   </data>

@@ -13,6 +13,12 @@ namespace MusicPlayer.Services
     public sealed class CdReleaseInfo
     {
         public string ReleaseId { get; init; } = "";
+
+        /// <summary>
+        /// リリースグループ（同じ作品の版をまとめた単位）の ID。日本盤 CD などは版そのものに画像が無く、
+        /// 配信版など同じ作品の別の版にだけ画像があることがあるので、表紙はこちらからも探す。
+        /// </summary>
+        public string ReleaseGroupId { get; init; } = "";
         public string Title { get; set; } = "";
         public string Artist { get; set; } = "";
         public string Year { get; set; } = "";
@@ -111,6 +117,7 @@ namespace MusicPlayer.Services
                 var info = new CdReleaseInfo
                 {
                     ReleaseId = (string?)release["id"] ?? "",
+                    ReleaseGroupId = (string?)release["release-group"]?["id"] ?? "",
                     Title = (string?)release["title"] ?? "",
                     Artist = albumArtist,
                     Year = ((string?)release["date"] ?? "").Split('-')[0],
@@ -182,7 +189,9 @@ namespace MusicPlayer.Services
         /// true なら AppConfig.EmbeddedCoverMaxSize を超える画像を縮める（タグ編集用）。
         /// false なら取ったままの画像を返す（CD 取り込みは、大きさを画面で選んでから埋め込むため）。
         /// </param>
-        public static async Task<byte[]?> GetCoverAsync(string releaseId, CancellationToken token, bool fitForEmbedding = true)
+        /// <param name="releaseGroupId">版そのものに画像が無いとき、代わりに探すリリースグループの ID（"" なら探さない）。</param>
+        public static async Task<byte[]?> GetCoverAsync(string releaseId, CancellationToken token, bool fitForEmbedding = true,
+            string releaseGroupId = "")
         {
             if (string.IsNullOrEmpty(releaseId))
                 return null;
@@ -190,6 +199,10 @@ namespace MusicPlayer.Services
             // まず原寸（WMP と同じ高解像度）。時間切れ・失敗したら縮小版（front-1200）でやり直す
             byte[]? data = await TryDownloadCoverAsync($"https://coverartarchive.org/release/{releaseId}/front", token)
                            ?? await TryDownloadCoverAsync($"https://coverartarchive.org/release/{releaseId}/front-{AppConfig.CoverFallbackSize}", token);
+            // 版に画像が無ければ、同じ作品（リリースグループ）の代表の画像を使う
+            if (data == null && releaseGroupId.Length > 0)
+                data = await TryDownloadCoverAsync($"https://coverartarchive.org/release-group/{releaseGroupId}/front", token)
+                       ?? await TryDownloadCoverAsync($"https://coverartarchive.org/release-group/{releaseGroupId}/front-{AppConfig.CoverFallbackSize}", token);
             if (data == null)
                 return null;
             return fitForEmbedding ? await ImageUtil.FitForEmbeddingAsync(data) : data;

@@ -248,6 +248,15 @@ namespace MusicPlayer
         /// <summary>CD 取り込みで指定できるアルバムアートの大きさ（長辺 px）の下限。上限はその画像の元の大きさ。</summary>
         public const int RipCoverMinSize = 100;
 
+        /// <summary>CD 取り込みの保存先の履歴に残す件数。</summary>
+        public const int RipFolderHistoryMax = 10;
+
+        /// <summary>CD 取り込み画面の左側（保存の設定・ディスク・アルバム情報）の幅（DIP）。右側の曲一覧が残りを使う。</summary>
+        public const double RipLeftPaneWidth = 520;
+
+        /// <summary>CD 取り込み画面のアルバムアートの表示の大きさ（DIP）。</summary>
+        public const double RipCoverPreviewSize = 148;
+
         /// <summary>
         /// ファイルに埋め込むジャケットの長辺の上限（px）。Windows メディア プレーヤーで取り込んだ曲と同じ 2000px。
         /// Cover Art Archive の原寸画像がこれより大きい場合だけ縮小する（小さい画像は拡大しない）。

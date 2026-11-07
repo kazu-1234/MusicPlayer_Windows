@@ -5,139 +5,201 @@
     xmlns:local="using:MusicPlayer.Views"
     NavigationCacheMode="Required">
     <!-- 取り込み中に別ページへ移っても進捗が消えないようページをキャッシュする -->
-    <Grid Margin="{StaticResource ListPageMargin}">
+    <Page.Resources>
+        <!-- 左側の設定をまとめる枠（カード） -->
+        <Style x:Key="RipCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="{StaticResource PlainCardPadding}" />
+        </Style>
+    </Page.Resources>
+
+    <!-- 左: 取り込み設定（形式・品質・保存先・ドライブ）とアルバム情報 / 右: 曲情報の候補・取り込み開始と曲一覧 -->
+    <Grid Margin="{StaticResource ListPageMargin}" ColumnSpacing="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftPaneColumn" Width="520" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock x:Uid="Page_CdRip" Style="{StaticResource PageTitleTextStyle}" />
+        <TextBlock Grid.ColumnSpan="2" x:Uid="Page_CdRip" Style="{StaticResource PageTitleTextStyle}" />
 
-        <!-- 出力形式 / 品質 / 保存先 / 開始（一番上にまとめる） -->
-        <Grid Grid.Row="1" ColumnSpacing="{StaticResource ControlRowSpacing}" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" MinWidth="130" SelectionChanged="FormatCombo_SelectionChanged" />
-            <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" MinWidth="200" SelectionChanged="PresetCombo_SelectionChanged" />
-            <TextBox x:Name="OutputBox" x:Uid="Convert_Output" Grid.Column="2" IsReadOnly="True" />
-            <Button Grid.Column="3" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                <Button x:Name="RipButton" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="RipButton_Click">
+        <!-- 左側。窓が低いときだけ縦にスクロールする -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16">
+            <StackPanel Spacing="12">
+
+                <!-- 取り込み設定: 形式 / 品質、保存先（履歴から選べる）/ 参照、ドライブ / 読み込み / 取り出し -->
+                <Border Style="{StaticResource RipCardStyle}">
+                    <Grid ColumnSpacing="{StaticResource ControlRowSpacing}" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Grid.ColumnSpan="3" ColumnSpacing="{StaticResource ControlRowSpacing}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" HorizontalAlignment="Stretch" SelectionChanged="FormatCombo_SelectionChanged" />
+                            <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" HorizontalAlignment="Stretch"
+                                      SelectionChanged="PresetCombo_SelectionChanged" />
+                        </Grid>
+                        <!-- 保存先の履歴。開いた一覧の各行の右端の × で履歴から消せる -->
+                        <ComboBox x:Name="OutputCombo" x:Uid="Convert_Output" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
+                                  SelectionChanged="OutputCombo_SelectionChanged">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{x:Bind}" />
+                                        <Button x:Uid="Rip_RemoveHistory" Grid.Column="1" Tag="{x:Bind}"
+                                                Click="RemoveFolderButton_Click" Loaded="RemoveFolderButton_Loaded"
+                                                Padding="6" MinWidth="0" Background="Transparent" BorderThickness="0">
+                                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Row="1" Grid.Column="2" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
+                        <ComboBox x:Name="DriveCombo" x:Uid="Rip_Drive" Grid.Row="2" HorizontalAlignment="Stretch" DropDownOpened="DriveCombo_DropDownOpened" />
+                        <Button x:Name="ReadButton" Grid.Row="2" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" Click="ReadButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE958;" FontSize="14" />
+                                <TextBlock x:Uid="Rip_Read" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="EjectButton" Grid.Row="2" Grid.Column="2" VerticalAlignment="Bottom" Click="EjectButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE74A;" FontSize="14" />
+                                <TextBlock x:Uid="Rip_Eject" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- アルバム: アート（大きく）とその右に画像の操作、下にアルバム情報 -->
+                <Border Style="{StaticResource RipCardStyle}">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid x:Name="CoverHost" Width="148" Height="148">
+                                <Border Style="{StaticResource ArtPlaceholderBorderStyle}">
+                                    <FontIcon Glyph="&#xE958;" FontSize="44" Opacity="0.5" />
+                                </Border>
+                                <Border CornerRadius="6">
+                                    <Image x:Name="CoverImage" Stretch="UniformToFill" />
+                                </Border>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                                <CheckBox x:Name="AutoCoverCheck" x:Uid="Rip_AutoCover" Checked="AutoCoverCheck_Changed" Unchecked="AutoCoverCheck_Changed" />
+                                <!-- 埋め込む大きさ（長辺）。初期値と上限はその画像の元の大きさ。小さくしたときだけ縮めて埋め込む -->
+                                <NumberBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False" PlaceholderText="—"
+                                           SmallChange="100" LargeChange="500" ValidationMode="InvalidInputOverwritten"
+                                           SpinButtonPlacementMode="Compact" />
+                                <Button x:Uid="Tag_ChangeCover" HorizontalAlignment="Stretch" Click="ChangeCoverButton_Click" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="AlbumBox" x:Uid="Tag_Album" />
+                            <TextBox x:Name="AlbumArtistBox" x:Uid="Tag_AlbumArtist" Grid.Column="1" />
+                        </Grid>
+                        <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="YearBox" x:Uid="Tag_Year" InputScope="Number" />
+                            <TextBox x:Name="GenreBox" x:Uid="Tag_Genre" Grid.Column="1" />
+                            <TextBox x:Name="DiscBox" x:Uid="Tag_Disc" Grid.Column="2" InputScope="Number" />
+                            <TextBox x:Name="DiscCountBox" x:Uid="Rip_DiscCount" Grid.Column="3" InputScope="Number" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 右側: 曲情報の候補と取り込み開始（曲名を決める操作なので一覧のすぐ上）、その下に曲一覧 -->
+        <Grid Grid.Row="1" Grid.Column="1" RowSpacing="12" Margin="0,0,0,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="ReleaseCombo" x:Uid="Rip_Candidates" HorizontalAlignment="Stretch"
+                          SelectionChanged="ReleaseCombo_SelectionChanged" IsEnabled="False" />
+                <Button x:Name="RipButton" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="RipButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE896;" FontSize="14" />
                         <TextBlock x:Uid="Rip_Start" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="CancelButton" x:Uid="Button_Cancel" IsEnabled="False" Click="CancelButton_Click" />
-            </StackPanel>
-        </Grid>
-
-        <!-- ドライブ / 読み込み / 取り出し / 曲情報の候補 -->
-        <Grid Grid.Row="2" ColumnSpacing="{StaticResource ControlRowSpacing}" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <ComboBox x:Name="DriveCombo" x:Uid="Rip_Drive" MinWidth="100" DropDownOpened="DriveCombo_DropDownOpened" />
-            <Button x:Name="ReadButton" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" Click="ReadButton_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE958;" FontSize="14" />
-                    <TextBlock x:Uid="Rip_Read" />
-                </StackPanel>
-            </Button>
-            <Button x:Name="EjectButton" Grid.Column="2" VerticalAlignment="Bottom" Click="EjectButton_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE74A;" FontSize="14" />
-                    <TextBlock x:Uid="Rip_Eject" />
-                </StackPanel>
-            </Button>
-            <ComboBox x:Name="ReleaseCombo" x:Uid="Rip_Candidates" Grid.Column="3" HorizontalAlignment="Stretch"
-                      SelectionChanged="ReleaseCombo_SelectionChanged" IsEnabled="False" />
-        </Grid>
-
-        <!-- アルバム情報 + ジャケット -->
-        <Grid Grid.Row="3" ColumnSpacing="16" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="6">
-                <Grid Width="112" Height="112">
-                    <Border Style="{StaticResource ArtPlaceholderBorderStyle}">
-                        <FontIcon Glyph="&#xE958;" FontSize="36" Opacity="0.5" />
-                    </Border>
-                    <Border CornerRadius="6">
-                        <Image x:Name="CoverImage" Stretch="UniformToFill" />
-                    </Border>
-                </Grid>
-                <Button x:Uid="Tag_ChangeCover" HorizontalAlignment="Stretch" Click="ChangeCoverButton_Click" />
-                <CheckBox x:Name="AutoCoverCheck" x:Uid="Rip_AutoCover" Checked="AutoCoverCheck_Changed" Unchecked="AutoCoverCheck_Changed" />
-                <!-- 埋め込む大きさ（長辺）。初期値と上限はその画像の元の大きさ。小さくしたときだけ縮めて埋め込む -->
-                <NumberBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False"
-                           SmallChange="100" LargeChange="500" ValidationMode="InvalidInputOverwritten" />
-            </StackPanel>
-            <Grid Grid.Column="1" ColumnSpacing="{StaticResource ControlRowSpacing}" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <TextBox x:Name="AlbumBox" x:Uid="Tag_Album" />
-                <TextBox x:Name="AlbumArtistBox" x:Uid="Tag_AlbumArtist" Grid.Column="1" />
-                <TextBox x:Name="YearBox" x:Uid="Tag_Year" Grid.Column="2" InputScope="Number" />
-                <TextBox x:Name="GenreBox" x:Uid="Tag_Genre" Grid.Row="1" />
-                <TextBox x:Name="DiscBox" x:Uid="Tag_Disc" Grid.Row="1" Grid.Column="1" InputScope="Number" />
-                <TextBox x:Name="DiscCountBox" x:Uid="Rip_DiscCount" Grid.Row="1" Grid.Column="2" InputScope="Number" />
+                <Button x:Name="CancelButton" Grid.Column="2" VerticalAlignment="Bottom" x:Uid="Button_Cancel" IsEnabled="False" Click="CancelButton_Click" />
             </Grid>
-        </Grid>
 
-        <!-- トラック一覧（チェックしたものだけ取り込む。曲名・アーティストは直接編集できる） -->
-        <ListView x:Name="TracksList" Grid.Row="4" SelectionMode="None" Margin="0,0,0,16"
-                  BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="6">
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="local:RipTrackItem">
-                    <Grid ColumnSpacing="12" Padding="0,4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="32" />
-                            <ColumnDefinition Width="28" />
-                            <ColumnDefinition Width="3*" />
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="48" />
-                            <ColumnDefinition Width="100" />
-                            <!-- 状態の文字は出ているときだけ幅を取る（固定幅だと、取り込み前はバーの右が空いて見えたため） -->
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind NumberText}" Style="{StaticResource ListSecondaryTextStyle}" />
-                        <TextBox Grid.Column="2" Text="{x:Bind Title, Mode=TwoWay}" />
-                        <TextBox Grid.Column="3" Text="{x:Bind Artist, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="4" Text="{x:Bind LengthText}" Style="{StaticResource ListSecondaryTextStyle}" />
-                        <!-- 進捗バーは行の高さの真ん中に置き、状態の文字はその右に並べる（縦に積むとバーが上にずれるため） -->
-                        <ProgressBar Grid.Column="5" VerticalAlignment="Center" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
-                        <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}" MaxWidth="160"
-                                   Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
-        <TextBlock x:Name="EmptyText" Grid.Row="4" x:Uid="Rip_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <!-- トラック一覧（チェックしたものだけ取り込む。曲名・アーティストは直接編集できる） -->
+            <ListView x:Name="TracksList" Grid.Row="1" SelectionMode="None"
+                      BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="8">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:RipTrackItem">
+                        <Grid ColumnSpacing="12" Padding="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="48" />
+                                <ColumnDefinition Width="100" />
+                                <!-- 状態の文字は出ているときだけ幅を取る（固定幅だと、取り込み前はバーの右が空いて見えたため） -->
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind NumberText}" Style="{StaticResource ListSecondaryTextStyle}" />
+                            <TextBox Grid.Column="2" Text="{x:Bind Title, Mode=TwoWay}" />
+                            <TextBox Grid.Column="3" Text="{x:Bind Artist, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="4" Text="{x:Bind LengthText}" Style="{StaticResource ListSecondaryTextStyle}" />
+                            <!-- 進捗バーは行の高さの真ん中に置き、状態の文字はその右に並べる（縦に積むとバーが上にずれるため） -->
+                            <ProgressBar Grid.Column="5" VerticalAlignment="Center" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
+                            <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}" MaxWidth="160"
+                                       Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock x:Name="EmptyText" Grid.Row="1" x:Uid="Rip_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
 
         <!-- 読み込み・取り込みの結果のお知らせ。このページの一番下（再生バーのすぐ上）に出す -->
-        <InfoBar x:Name="MessageBar" Grid.Row="5" IsOpen="False" IsClosable="True" Margin="0,-8,0,16" />
+        <InfoBar x:Name="MessageBar" Grid.Row="2" Grid.ColumnSpan="2" IsOpen="False" IsClosable="True" Margin="0,-8,0,16" />
     </Grid>
 </Page>

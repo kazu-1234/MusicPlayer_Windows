@@ -85,10 +85,17 @@ namespace MusicPlayer.Views
         /// </summary>
         private readonly DispatcherTimer _drivePollTimer = new() { Interval = TimeSpan.FromMilliseconds(AppConfig.CdDrivePollMs) };
 
+        /// <summary>保存先の履歴（OutputCombo の中身。新しい順）。</summary>
+        private readonly ObservableCollection<string> _folderHistory = new();
+
         public CdRipPage()
         {
             InitializeComponent();
             TracksList.ItemsSource = _tracks;
+            OutputCombo.ItemsSource = _folderHistory;
+            // 左側の幅とアートの表示の大きさは AppConfig で調整する（XAML からは AppConfig を直接参照できないため）
+            LeftPaneColumn.Width = new GridLength(AppConfig.RipLeftPaneWidth);
+            CoverHost.Width = CoverHost.Height = AppConfig.RipCoverPreviewSize;
             _drivePollTimer.Tick += (_, _) => RefreshDrives();
             // 表示していないあいだは探さない（ページはキャッシュされて残るため、離れたら止める）
             Unloaded += (_, _) => _drivePollTimer.Stop();
@@ -108,7 +115,7 @@ namespace MusicPlayer.Views
             RefreshPresets();
             _initializing = false;
 
-            OutputBox.Text = _state.Settings.RipFolder;
+            RefreshFolderHistory();
             _initializing = true;
             AutoCoverCheck.IsChecked = _state.Settings.RipAutoCover;
             _initializing = false;
@@ -223,8 +230,75 @@ namespace MusicPlayer.Views
                 return;
 
             _state.Settings.RipFolder = folder;
+            RefreshFolderHistory();
             _state.Settings.Save();
-            OutputBox.Text = folder;
+        }
+
+        // ───────── 保存先の履歴 ─────────
+
+        /// <summary>
+        /// 履歴を設定から作り直し、今の保存先を選ぶ。今の保存先が履歴に無ければ先頭に足す
+        /// （参照で選んだとき・設定画面で変えたとき・初めて開いたとき）。件数は AppConfig.RipFolderHistoryMax まで。
+        /// </summary>
+        private void RefreshFolderHistory()
+        {
+            var settings = _state.Settings;
+            var history = settings.RipFolderHistory;
+            string current = settings.RipFolder;
+            if (current.Length > 0)
+            {
+                history.RemoveAll(p => string.Equals(p, current, StringComparison.OrdinalIgnoreCase));
+                history.Insert(0, current);
+            }
+            if (history.Count > AppConfig.RipFolderHistoryMax)
+                history.RemoveRange(AppConfig.RipFolderHistoryMax, history.Count - AppConfig.RipFolderHistoryMax);
+
+            _initializing = true;
+            _folderHistory.Clear();
+            foreach (string p in history)
+                _folderHistory.Add(p);
+            OutputCombo.SelectedItem = current.Length > 0 ? current : null;
+            _initializing = false;
+            UpdateRipButton();
+        }
+
+        /// <summary>履歴から保存先を選んだ。</summary>
+        private void OutputCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_initializing || OutputCombo.SelectedItem is not string folder)
+                return;
+            _state.Settings.RipFolder = folder;
+            _state.Settings.Save();
+            UpdateRipButton();
+        }
+
+        /// <summary>
+        /// × は開いた一覧の行にだけ出す。閉じた欄（今選んでいる保存先の表示）にも同じ見た目が使われるが、
+        /// そこに × があると「欄を消す」ボタンに見えて紛らわしいので隠す（一覧の行かどうかは ComboBoxItem の中かで見分ける）。
+        /// </summary>
+        private void RemoveFolderButton_Loaded(object sender, RoutedEventArgs e)
+        {
+            var element = (FrameworkElement)sender;
+            DependencyObject? parent = element;
+            while (parent != null && parent is not ComboBoxItem)
+                parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent);
+            element.Visibility = parent is ComboBoxItem ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// 履歴の行の × を押した: その保存先を履歴から消す（フォルダ自体は消さない）。
+        /// 選んでいた保存先を消したときは、残っている履歴の先頭を選ぶ。履歴が空になったら保存先は未設定になる。
+        /// </summary>
+        private void RemoveFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.Tag is not string folder)
+                return;
+            var settings = _state.Settings;
+            settings.RipFolderHistory.RemoveAll(p => string.Equals(p, folder, StringComparison.OrdinalIgnoreCase));
+            if (string.Equals(settings.RipFolder, folder, StringComparison.OrdinalIgnoreCase))
+                settings.RipFolder = settings.RipFolderHistory.FirstOrDefault() ?? "";
+            settings.Save();
+            RefreshFolderHistory();
         }
 
         private void ShowMessage(InfoBarSeverity severity, string message)
@@ -239,7 +313,9 @@ namespace MusicPlayer.Views
         private void UpdateRipButton()
         {
             bool needsFfmpeg = SelectedFormat != AudioFormat.Wav;
-            RipButton.IsEnabled = _cts == null && _disc != null && (!needsFfmpeg || TranscodeService.IsAvailable);
+            // 保存先が未設定（履歴を全部消した）ときも始められない
+            RipButton.IsEnabled = _cts == null && _disc != null && _state.Settings.RipFolder.Length > 0
+                                  && (!needsFfmpeg || TranscodeService.IsAvailable);
             if (needsFfmpeg && !TranscodeService.IsAvailable)
                 ShowMessage(InfoBarSeverity.Warning, Strings.Get("Rip_FfmpegMissing"));
         }
@@ -473,7 +549,8 @@ namespace MusicPlayer.Views
         {
             // 取り込み時に大きさを選ぶので、ここでは縮めずに元の大きさのまま取る
             if (release.ReleaseId.Length > 0)
-                return await MusicBrainzClient.GetCoverAsync(release.ReleaseId, CancellationToken.None, fitForEmbedding: false);
+                return await MusicBrainzClient.GetCoverAsync(release.ReleaseId, CancellationToken.None, fitForEmbedding: false,
+                    releaseGroupId: release.ReleaseGroupId);
             if (release.Title.Length == 0)
                 return null;
 
@@ -505,7 +582,8 @@ namespace MusicPlayer.Views
 
         private static async Task<BitmapImage> ToBitmapAsync(byte[] data)
         {
-            var image = new BitmapImage { DecodePixelWidth = 224 };
+            // 表示の大きさの 2 倍で読み込む（表示倍率 125〜200% でもぼやけないように。原寸で読むとメモリを使いすぎる）
+            var image = new BitmapImage { DecodePixelWidth = (int)(AppConfig.RipCoverPreviewSize * 2) };
             using var stream = new InMemoryRandomAccessStream();
             await stream.WriteAsync(data.AsBuffer());
             stream.Seek(0);

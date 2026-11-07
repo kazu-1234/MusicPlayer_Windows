@@ -89,6 +89,9 @@ namespace MusicPlayer
         // ───────── CD 取り込み ─────────
 
         public string RipFolder { get; set; } = AppConfig.DefaultRipFolder;
+
+        /// <summary>CD 取り込みの保存先の履歴（新しい順。AppConfig.RipFolderHistoryMax 件まで）。</summary>
+        public List<string> RipFolderHistory { get; set; } = new();
         public AudioFormat RipFormat { get; set; } = AudioFormat.Flac;
         public QualityPreset RipPreset { get; set; } = QualityPreset.Quality;
 
