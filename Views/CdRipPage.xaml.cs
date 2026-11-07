@@ -589,7 +589,7 @@ namespace MusicPlayer.Views
                     var readProgress = new Progress<double>(p => item.Progress = p * readShare);
                     int badSectors = await CdRipService.RipTrackToWavAsync(_disc, item.Index, wav, readProgress, token);
 
-                    // FLAC は WMP で取り込んで Mp3tag でジャケットを入れたファイルと同じ形で書く（FlacWmpWriter）
+                    // WMP で取り込んで Mp3tag でジャケットを入れたファイルと同じ項目（全形式で共通）
                     var wmpTags = new FlacWmpTags
                     {
                         Title = title,
@@ -602,21 +602,6 @@ namespace MusicPlayer.Views
                         TrackNumber = (uint)item.Number,
                         // 1 枚ものは WMP と同じくディスク番号を書かない
                         DiscNumber = discCount > 1 ? discNo : 0
-                    };
-                    var edit = new TagEdit
-                    {
-                        Title = title,
-                        Artist = item.Artist.Trim().Length > 0 ? item.Artist.Trim() : albumArtist,
-                        AlbumArtist = albumArtist,
-                        Album = album,
-                        Genre = genre,
-                        Year = year,
-                        TrackNumber = (uint)item.Number,
-                        TrackCount = (uint)_tracks.Count,
-                        DiscNumber = discNo,
-                        CoverImage = cover,
-                        // WMP で取り込んだ曲と同じく、CD の目次（WM/MCDI）も書く
-                        CdToc = _disc.WmpToc
                     };
 
                     // 2) 変換・タグ書き込み（CD の次の曲の読み取りと並行して裏で行う）
@@ -637,10 +622,11 @@ namespace MusicPlayer.Views
                                 File.Move(wav, dest, overwrite: true);
                             }
 
+                            // どの形式でも同じ項目を書く（FLAC はブロックの並びまで合わせる専用の処理。WAV にはジャケットを入れない）
                             if (format == AudioFormat.Flac)
                                 FlacWmpWriter.Write(dest, wmpTags, cover);
                             else
-                                TagService.Write(dest, edit);
+                                TagService.WriteRipTags(dest, wmpTags, cover);
                             lock (outputs) outputs.Add(dest);
                             DispatcherQueue.TryEnqueue(() =>
                             {

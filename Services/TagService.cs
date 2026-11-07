@@ -171,6 +171,59 @@ namespace MusicPlayer.Services
         }
 
         /// <summary>
+        /// CD 取り込みの MP3・AAC（M4A）・WAV に、FLAC（FlacWmpWriter）と同じ項目だけを書く。
+        /// ffmpeg が付けた項目（エンコーダー名など）も含めていったん全部消してから入れ直す。
+        /// - 項目: 曲名・WM/MCDI・アーティスト・アルバム・ジャンル・アルバムアーティスト・年・トラック番号（0 なし・総数なし）、
+        ///   ディスク番号は複数枚組のときだけ
+        /// - ジャケット: Mp3tag と同じく、種類=表紙・説明=空で、画像は手を加えずに入れる。WAV には入れない（WMP と同じ）
+        /// - MP3 の ID3v2 は、Mp3tag の既定と同じ v2.3 で書く
+        /// </summary>
+        public static void WriteRipTags(string path, FlacWmpTags t, byte[]? cover)
+        {
+            using var file = TagLib.File.Create(path);
+            bool isWav = file is TagLib.Riff.File;
+            EnsureWritableTags(file);
+            var tag = file.Tag;
+            tag.Clear(); // ffmpeg のエンコーダー名（TSSE・©too）などを残さない
+
+            if (file.GetTag(TagLib.TagTypes.Id3v2, true) is TagLib.Id3v2.Tag id3)
+                id3.Version = 3;
+
+            tag.Title = NullIfEmpty(t.Title);
+            // アーティストは区切らずに 1 つの値のまま書く（FLAC と同じ）
+            tag.Performers = t.Artist.Length > 0 ? new[] { t.Artist } : Array.Empty<string>();
+            tag.Album = NullIfEmpty(t.Album);
+            tag.Genres = t.Genre.Length > 0 ? new[] { t.Genre } : Array.Empty<string>();
+            tag.AlbumArtists = t.AlbumArtist.Length > 0 ? new[] { t.AlbumArtist } : Array.Empty<string>();
+            tag.Year = t.Year;
+            tag.Track = t.TrackNumber;
+            tag.TrackCount = 0;
+            tag.Disc = t.DiscNumber;
+            tag.DiscCount = 0;
+
+            if (cover != null && !isWav)
+            {
+                tag.Pictures = new TagLib.IPicture[]
+                {
+                    new TagLib.Picture(new TagLib.ByteVector(cover))
+                    {
+                        Type = TagLib.PictureType.FrontCover,
+                        Description = "",
+                        MimeType = DetectImageMime(cover)
+                    }
+                };
+            }
+
+            // TagLib は ID3v2 のトラック番号を「02」のように 0 を付けて書くので、FLAC と同じ「2」に書き直す
+            if (t.TrackNumber > 0 && file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3Track)
+                id3Track.SetTextFrame("TRCK", t.TrackNumber.ToString());
+
+            if (t.CdToc.Length > 0)
+                WriteCdToc(file, t.CdToc);
+            file.Save();
+        }
+
+        /// <summary>
         /// CD の目次を WM/MCDI として書く（WMP で取り込んだ曲と同じ名前の項目）。
         /// FLAC は Vorbis Comment、MP3 は ID3v2 のユーザー定義テキスト、M4A は iTunes 形式の自由項目に入れる。
         /// </summary>
