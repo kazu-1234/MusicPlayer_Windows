@@ -86,13 +86,15 @@ namespace MusicPlayer.Services
         public static async Task<List<CdReleaseInfo>> LookupAsync(string discId, string toc, int audioTrackCount, CancellationToken token)
         {
             string url = $"https://musicbrainz.org/ws/2/discid/{Uri.EscapeDataString(discId)}"
-                         + $"?toc={toc}&inc=recordings+artist-credits+genres&fmt=json";
+                         + $"?toc={toc}&inc=recordings+artist-credits+genres+release-groups&fmt=json";
             string? json = await GetStringAsync(url, token);
             var results = new List<CdReleaseInfo>();
             if (json == null)
                 return results;
 
             var root = JObject.Parse(json);
+            // results と同じ順に、各候補のアルバムアーティストの ID を並べる（ジャンルの補完用）
+            var artistIds = new List<string>();
             foreach (var release in root["releases"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
             {
                 var media = release["media"]?.Children<JObject>().ToList() ?? new List<JObject>();
@@ -130,9 +132,45 @@ namespace MusicPlayer.Services
                 }
 
                 results.Add(info);
+                artistIds.Add(FirstArtistId(release["artist-credit"]));
+            }
+
+            // リリースにもリリースグループにもジャンルが無いときは、アルバムアーティストのジャンルで補う
+            // （シングルなどはジャンルが付いていないことが多いが、アーティストには付いていることが多い）
+            var artistGenres = new Dictionary<string, string>();
+            for (int i = 0; i < results.Count; i++)
+            {
+                string id = artistIds[i];
+                if (results[i].Genre.Length > 0 || id.Length == 0)
+                    continue;
+                if (!artistGenres.TryGetValue(id, out string? genre))
+                    artistGenres[id] = genre = await GetArtistGenreAsync(id, token);
+                results[i].Genre = genre;
             }
 
             return results;
+        }
+
+        /// <summary>artist-credit の最初のアーティストの ID（無ければ ""）。</summary>
+        private static string FirstArtistId(JToken? credits) =>
+            credits is JArray { Count: > 0 } array ? (string?)array[0]["artist"]?["id"] ?? "" : "";
+
+        /// <summary>アーティストのジャンル（投票数が最も多いもの）。無い・取得に失敗したら ""。</summary>
+        private static async Task<string> GetArtistGenreAsync(string artistId, CancellationToken token)
+        {
+            try
+            {
+                string? json = await GetStringAsync(
+                    $"https://musicbrainz.org/ws/2/artist/{Uri.EscapeDataString(artistId)}?inc=genres&fmt=json", token);
+                return json == null ? "" : TopGenre(JObject.Parse(json));
+            }
+            // 補完のための追加の問い合わせなので、失敗・時間切れでも曲情報の取得全体は止めない（中止の指示だけは伝える）
+            catch (Exception ex) when (ex is HttpRequestException or Newtonsoft.Json.JsonException
+                                       || (ex is TaskCanceledException && !token.IsCancellationRequested))
+            {
+                AppRuntime.AppendLifetimeLog($"artist-genre-failed {ex.GetType().Name}: {ex.Message}");
+                return "";
+            }
         }
 
         /// <summary>

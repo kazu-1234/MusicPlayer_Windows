@@ -115,7 +115,8 @@
                             <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="48" />
                             <ColumnDefinition Width="100" />
-                            <ColumnDefinition Width="140" />
+                            <!-- 状態の文字は出ているときだけ幅を取る（固定幅だと、取り込み前はバーの右が空いて見えたため） -->
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" />
                         <TextBlock Grid.Column="1" Text="{x:Bind NumberText}" Style="{StaticResource ListSecondaryTextStyle}" />
@@ -124,7 +125,7 @@
                         <TextBlock Grid.Column="4" Text="{x:Bind LengthText}" Style="{StaticResource ListSecondaryTextStyle}" />
                         <!-- 進捗バーは行の高さの真ん中に置き、状態の文字はその右に並べる（縦に積むとバーが上にずれるため） -->
                         <ProgressBar Grid.Column="5" VerticalAlignment="Center" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
-                        <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}"
+                        <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}" MaxWidth="160"
                                    Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
                     </Grid>
                 </DataTemplate>

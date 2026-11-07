@@ -511,9 +511,9 @@ namespace MusicPlayer.Views
             string genre = GenreBox.Text.Trim();
             byte[]? cover = _cover;
 
-            // 保存先: <ルート>\<形式>\<アーティスト>\<アルバム>[ [Disc N]]\NN 曲名.ext（既存ライブラリの構成に合わせる）
-            string albumFolderName = PlaylistService.SanitizeFileName(album.Length > 0 ? album : Strings.Get("Common_UnknownAlbum"))
-                                     + (discCount > 1 ? $" [Disc {discNo}]" : "");
+            // 保存先: <ルート>\<形式>\<アーティスト>\<アルバム>\NN 曲名.ext
+            // フォルダ名はアルバム名だけにする（複数枚組でも [Disc N] は付けない。ディスク番号はタグに入る）
+            string albumFolderName = PlaylistService.SanitizeFileName(album.Length > 0 ? album : Strings.Get("Common_UnknownAlbum"));
             string folder = Path.Combine(_state.Settings.RipFolder, AudioFormatInfo.FolderName(format),
                 PlaylistService.SanitizeFileName(albumArtist.Length > 0 ? albumArtist : Strings.Get("Common_UnknownArtist")),
                 albumFolderName);
