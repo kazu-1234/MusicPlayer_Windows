@@ -180,18 +180,26 @@ namespace MusicPlayer
                 return;
 
             _openFlushScheduled = true;
-            var timer = UiDispatcher.CreateTimer();
-            timer.Interval = TimeSpan.FromMilliseconds(AppConfig.OpenFilesCollectMs);
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) =>
+            // タイマーはフィールドで持ち続ける。ローカル変数だけだと、時間が来る前にガベージコレクションで回収されて
+            // Tick が一度も来ないことがあり、エクスプローラーから開いた曲が再生されなかった（ログにも何も残らなかった）
+            if (_openFlushTimer == null)
             {
-                var files = _pendingOpenFiles.ToList();
-                _pendingOpenFiles.Clear();
-                _openFlushScheduled = false;
-                _ = OpenFilesAsync(files);
-            };
-            timer.Start();
+                _openFlushTimer = UiDispatcher.CreateTimer();
+                _openFlushTimer.Interval = TimeSpan.FromMilliseconds(AppConfig.OpenFilesCollectMs);
+                _openFlushTimer.IsRepeating = false;
+                _openFlushTimer.Tick += (_, _) =>
+                {
+                    var files = _pendingOpenFiles.ToList();
+                    _pendingOpenFiles.Clear();
+                    _openFlushScheduled = false;
+                    _ = OpenFilesAsync(files);
+                };
+            }
+            _openFlushTimer.Start();
         }
+
+        /// <summary>「開く」依頼をまとめるためのタイマー（QueueOpenFiles 参照）。</summary>
+        private Microsoft.UI.Dispatching.DispatcherQueueTimer? _openFlushTimer;
 
         /// <summary>
         /// 開いたファイルを再生する。
@@ -212,6 +220,8 @@ namespace MusicPlayer
                                  .Where(p => System.IO.File.Exists(p) && LibraryService.IsAudioFile(p))
                                  .Distinct(StringComparer.OrdinalIgnoreCase)
                                  .ToList();
+                // 開いた件数を残す（再生されないと言われたとき、依頼が届いたかを後から確かめられるように）
+                AppendLifetimeLog($"open-files {files.Count}/{paths.Count}");
                 if (files.Count == 0)
                     return;
 
