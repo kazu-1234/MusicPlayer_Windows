@@ -52,6 +52,26 @@ namespace MusicPlayer
         public bool Shuffle { get; set; }
         public RepeatMode Repeat { get; set; } = RepeatMode.Off;
 
+        /// <summary>終了時の再生キュー（再生順の曲のパス）。次の起動で同じ曲を選んだ状態（一時停止・0 秒）に戻すため。</summary>
+        public List<string> LastQueuePaths { get; set; } = new();
+
+        /// <summary>LastQueuePaths の中で、終了時に再生していた曲の位置（-1 = なし）。</summary>
+        public int LastQueueIndex { get; set; } = -1;
+
+        /// <summary>終了時のキューの再生元（PlaybackService.SourceKey。"" = 再生元なし）。</summary>
+        public string LastQueueSource { get; set; } = "";
+
+        /// <summary>LastQueuePaths の各曲の、再生元の一覧での位置（-1 = キューに後から追加した曲）。</summary>
+        public List<int> LastQueueSourceIndexes { get; set; } = new();
+
+        // ───────── サイドバー ─────────
+
+        /// <summary>サイドバーの「プレイリスト」を開いているか（次の起動でも同じ開閉にする）。</summary>
+        public bool NavPlaylistsExpanded { get; set; } = true;
+
+        /// <summary>サイドバーの「編集」を開いているか。</summary>
+        public bool NavEditExpanded { get; set; } = true;
+
         // ───────── CD 取り込み ─────────
 
         public string RipFolder { get; set; } = AppConfig.DefaultRipFolder;

@@ -45,14 +45,17 @@ namespace MusicPlayer
             // 共通の起動（テーマ・二重起動リスナー・復帰監視・MainWindow 表示）。ウィンドウ型なので常に窓を出す
             Start(launchInBackground: false, requestInteractiveShow: true);
 
-            if (openFiles is { Count: > 0 })
-                QueueOpenFiles(openFiles);
+            // エクスプローラーから開いて起動したときは、そのファイルを再生するので前回のキューは戻さない
+            bool restoreQueue = openFiles is not { Count: > 0 };
+            if (!restoreQueue)
+                QueueOpenFiles(openFiles!);
 
-            _ = StartLibraryAsync();
+            _ = StartLibraryAsync(restoreQueue);
         }
 
         /// <summary>キャッシュで即表示 → バックグラウンドで差分スキャン、の順に起動する。</summary>
-        private async Task StartLibraryAsync()
+        /// <param name="restoreQueue">キャッシュを読んだ後に、前回終了時のキューを（再生せずに）戻すか。</param>
+        private async Task StartLibraryAsync(bool restoreQueue)
         {
             try
             {
@@ -70,6 +73,10 @@ namespace MusicPlayer
                 _libraryCacheLoaded.TrySetResult();
             }
 
+            // ライブラリの曲として引き当てられるよう、キャッシュの後に戻す（スキャンは待たない）
+            if (restoreQueue)
+                await RestoreLastQueueAsync();
+
             try
             {
                 await _appState.Library.ScanAsync();
@@ -77,6 +84,73 @@ namespace MusicPlayer
             catch (Exception ex)
             {
                 AppendLifetimeLog($"library-scan-failed {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        // ───────── 前回終了時のキュー ─────────
+
+        /// <summary>終了時のキュー（再生順のパス・再生中の位置・再生元）を設定に書き込む（保存は OnExitCore の Save で行う）。</summary>
+        private void SaveLastQueue()
+        {
+            var playback = _appState.Playback;
+            var slots = playback.QueueSlots;
+            _settings.LastQueuePaths = slots.Select(s => s.Track.Path).ToList();
+            _settings.LastQueueIndex = slots.Count == 0 ? -1 : playback.CurrentPlayOrderIndex;
+            _settings.LastQueueSource = slots.Count == 0 ? "" : playback.SourceKey ?? "";
+            _settings.LastQueueSourceIndexes = slots.Count == 0 ? new() : playback.PlayOrderSourceIndexes.ToList();
+        }
+
+        /// <summary>
+        /// 前回終了時のキューを、再生せずに戻す（終了時の曲を選んだ状態・0 秒）。
+        /// 消えたファイルは除き、終了時の曲が消えていたら、その位置にずれてきた曲を選ぶ。
+        /// </summary>
+        private async Task RestoreLastQueueAsync()
+        {
+            try
+            {
+                var paths = _settings.LastQueuePaths.ToList();
+                int index = _settings.LastQueueIndex;
+                if (paths.Count == 0 || index < 0 || IsExitingProcess)
+                    return;
+                var sourceIndexes = _settings.LastQueueSourceIndexes.ToList();
+                var library = _appState.Library;
+
+                // ライブラリ外の曲はタグを読むのでディスク I/O になる。UI スレッドを止めないよう別スレッドで解決する
+                var restored = await Task.Run(() =>
+                {
+                    var list = new List<(Models.Track Track, int SourceIndex)>();
+                    int newIndex = -1;
+                    for (int i = 0; i < paths.Count; i++)
+                    {
+                        // 終了時の曲が消えていても、その次に残っている曲を選ぶ（位置を詰める）
+                        if (i == index)
+                            newIndex = list.Count;
+                        if (!System.IO.File.Exists(paths[i]) || !LibraryService.IsAudioFile(paths[i]))
+                            continue;
+                        var track = library.FindByPath(paths[i]) ?? library.GetOrRead(paths[i]);
+                        list.Add((track, i < sourceIndexes.Count ? sourceIndexes[i] : -1));
+                    }
+                    return (List: list, Index: newIndex);
+                });
+
+                if (restored.List.Count == 0)
+                    return;
+                int start = Math.Clamp(restored.Index, 0, restored.List.Count - 1);
+                string? source = string.IsNullOrEmpty(_settings.LastQueueSource) ? null : _settings.LastQueueSource;
+                // 再生エンジンと画面の更新は UI スレッドで行う
+                UiDispatcher.TryEnqueue(() =>
+                {
+                    // 復元を待つ間に別の曲を再生し始めていたら（ファイルを開いた・曲を選んだ）、そちらを優先する
+                    if (IsExitingProcess || _appState.Playback.HasQueue)
+                        return;
+                    _appState.Playback.RestoreQueue(restored.List.Select(x => x.Track).ToList(),
+                        restored.List.Select(x => x.SourceIndex).ToList(), start, source);
+                });
+            }
+            catch (Exception ex)
+            {
+                // 戻せなくても起動は続ける（前回の曲が選ばれていないだけ）
+                AppendLifetimeLog($"restore-queue-failed {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -144,7 +218,8 @@ namespace MusicPlayer
                     var album = library.AlbumOf(known);
                     if (album != null)
                     {
-                        _appState.Playback.PlayTracks(album.Tracks, album.Tracks.IndexOf(known), shuffle: false);
+                        _appState.Playback.PlayTracks(album.Tracks, album.Tracks.IndexOf(known), shuffle: false,
+                            sourceKey: PlaybackSources.Album(album));
                         return;
                     }
                 }
@@ -172,6 +247,8 @@ namespace MusicPlayer
         /// <summary>終了時（窓を閉じた後）。再生・同期を止め、操作のたびには保存していない値（音量など）を書き出す。</summary>
         protected override void OnExitCore()
         {
+            // 次の起動で同じ曲を選んだ状態に戻すため、再生を止める前にキューを書き写す
+            try { SaveLastQueue(); } catch (Exception ex) { AppendLifetimeLog($"save-queue-failed {ex.Message}"); }
             try { _appState.Playback.Dispose(); } catch { }
             try { _appState.Sync.Dispose(); } catch { }
             _settings.Save();

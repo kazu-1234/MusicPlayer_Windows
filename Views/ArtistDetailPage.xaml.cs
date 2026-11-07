@@ -30,10 +30,17 @@ namespace MusicPlayer.Views
         /// <summary>曲一覧の見出し（押して並べ替え）。並べ替えはライブラリの「曲」と共通の設定を使う。</summary>
         private readonly SortHeader _songsHeader;
 
+        /// <summary>このアーティストの曲一覧から再生しているとき、再生中の曲の行を選ぶ（戻ってきたときも青い線を出す）。</summary>
+        private readonly NowPlayingSelection _nowPlaying;
+
+        /// <summary>このページの再生元の識別子（アーティストが決まるまでは null）。</summary>
+        private string? SourceKey => CurrentArtist == null ? null : PlaybackSources.Artist(CurrentArtist);
+
         public ArtistDetailPage()
         {
             InitializeComponent();
-            TrackMenu.Attach(SongsList, this, () => _tracks, o => o as Track);
+            TrackMenu.Attach(SongsList, this, () => _tracks, o => o as Track, () => SourceKey);
+            _nowPlaying = new NowPlayingSelection(this, SongsList, () => SourceKey, () => _tracks, o => o as Track);
             _songsHeader = new SortHeader(SongsHeader, () => _state.Settings.SongsSort, s =>
             {
                 _state.Settings.SongsSort = s;
@@ -100,6 +107,8 @@ namespace MusicPlayer.Views
             // ライブラリと同じく、頭文字（年順なら年）ごとの見出しで区切る
             AlbumsGrid.ItemsSource = LibraryPage.Grouped(SortService.GroupConsecutive(albums, a => SortService.HeaderOf(a, albumSort)));
             SongsList.ItemsSource = _tracks;
+            // 一覧を作り直すと選択が消えるので、このアーティストから再生中なら再生中の曲を選び直す
+            _nowPlaying.Refresh();
         }
 
         private void ViewSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -116,10 +125,10 @@ namespace MusicPlayer.Views
         }
 
         private void PlayButton_Click(object sender, RoutedEventArgs e) =>
-            _state.Playback.PlayTracks(_tracks, 0, shuffle: false);
+            _state.Playback.PlayTracks(_tracks, 0, shuffle: false, sourceKey: SourceKey);
 
         private void ShuffleButton_Click(object sender, RoutedEventArgs e) =>
-            _state.Playback.PlayTracks(_tracks, 0, shuffle: true);
+            _state.Playback.PlayTracks(_tracks, 0, shuffle: true, sourceKey: SourceKey);
 
         private void AlbumsGrid_ItemClick(object sender, ItemClickEventArgs e)
         {
@@ -136,7 +145,7 @@ namespace MusicPlayer.Views
         private void SongsList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
             if ((e.OriginalSource as FrameworkElement)?.DataContext is Track track)
-                _state.Playback.PlayTracks(_tracks, _tracks.IndexOf(track));
+                _state.Playback.PlayTracks(_tracks, _tracks.IndexOf(track), sourceKey: SourceKey);
         }
 
         // ───────── アルバム名のリンク ─────────

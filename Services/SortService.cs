@@ -39,11 +39,21 @@ namespace MusicPlayer.Services
             return mixed != 0 ? mixed : CompareLikeWmp(displayA, displayB);
         }
 
-        /// <summary>混ぜるモードの比較用の文字列。先頭の記号を除いた最初の文字が漢字なら読みを使う。</summary>
+        /// <summary>
+        /// 混ぜるモードの比較用の文字列。先頭の記号を除いた最初の文字が漢字なら読みを使う。
+        /// 数字で始まる名前（17才・360° など）も漢字と同じく読みにし、読みの中の数字は数の読みにする
+        /// （じゅうななさい・さんびゃくろくじゅうど）。これで「数字始まりは最後」に当たらず、かなの中の読みの位置に入る。
+        /// </summary>
         private static string MixedKey(string display, string reading)
         {
             string key = SortKeyText(display);
-            return key.Length > 0 && ReadingService.IsKanji(key[0]) && reading.Length > 0 ? reading : display;
+            if (key.Length == 0)
+                return display;
+            if (ReadingService.IsKanji(key[0]) && reading.Length > 0)
+                return ReadingService.ReadNumbers(reading);
+            if (char.IsDigit(key[0]))
+                return ReadingService.ReadNumbers(reading.Length > 0 ? reading : ReadingService.Normalize(display));
+            return display;
         }
 
         /// <summary>
@@ -98,6 +108,13 @@ namespace MusicPlayer.Services
                 return "&";
             if (ReadingService.IsKanji(first) && mode == NameSortMode.Separate)
                 return Strings.Get("Group_Kanji");
+            // 混ぜる設定の数字始まりは、並べ替えと同じく数の読みの行に入れる（17才 → じゅうななさい → さ）
+            if (char.IsDigit(first) && mode != NameSortMode.Separate)
+            {
+                string spoken = ReadingService.ReadNumbers(reading.Length > 0 ? reading : ReadingService.Normalize(display));
+                if (KanaRowOf(FirstVisible(SortKeyText(spoken))) is { } row)
+                    return row;
+            }
             if (ReadingService.IsKanji(first) || ReadingService.IsKana(first))
             {
                 // 読み（ひらがなにそろえ済み）の先頭から行を決める。読みが無ければ表示名をそろえて使う

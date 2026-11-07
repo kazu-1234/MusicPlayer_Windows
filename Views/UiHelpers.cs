@@ -212,8 +212,9 @@ namespace MusicPlayer.Views
     {
         /// <param name="getTracks">メニューを開いた時点で対象となる曲（選択中の曲など）を返す関数。</param>
         /// <param name="playAll">「再生」で再生する曲一覧と開始位置を返す関数（一覧の続きも再生するため）。</param>
+        /// <param name="sourceKey">「再生」したときの再生元の識別子（PlaybackSources）を返す関数。戻ったとき再生中の行を選ぶのに使う。</param>
         public static MenuFlyout Create(Page page, Func<IReadOnlyList<Track>> getTracks,
-            Func<(IReadOnlyList<Track> List, int Start)>? playAll = null)
+            Func<(IReadOnlyList<Track> List, int Start)>? playAll = null, Func<string?>? sourceKey = null)
         {
             var state = App.Runtime.AppState;
             var flyout = new MenuFlyout();
@@ -223,11 +224,11 @@ namespace MusicPlayer.Views
                 if (playAll != null)
                 {
                     var (list, start) = playAll();
-                    state.Playback.PlayTracks(list, start);
+                    state.Playback.PlayTracks(list, start, sourceKey: sourceKey?.Invoke());
                 }
                 else
                 {
-                    state.Playback.PlayTracks(getTracks());
+                    state.Playback.PlayTracks(getTracks(), sourceKey: sourceKey?.Invoke());
                 }
             });
             var playNext = Item("Menu_PlayNext", "", () => state.Playback.PlayNext(getTracks()));
@@ -293,7 +294,9 @@ namespace MusicPlayer.Views
         /// </summary>
         /// <param name="allItems">一覧の全項目（「再生」で選択行から最後まで続けて再生するため）。</param>
         /// <param name="toTrack">項目 → 曲 の変換（PlaylistEntry など Track 以外の項目に対応。対象外は null）。</param>
-        public static void Attach(ListViewBase list, Page page, Func<IReadOnlyList<object>> allItems, Func<object, Track?> toTrack)
+        /// <param name="sourceKey">このページの再生元の識別子（PlaybackSources）を返す関数。</param>
+        public static void Attach(ListViewBase list, Page page, Func<IReadOnlyList<object>> allItems, Func<object, Track?> toTrack,
+            Func<string?>? sourceKey = null)
         {
             IReadOnlyList<Track> Selected() =>
                 list.SelectedItems.Select(toTrack).Where(t => t != null).Select(t => t!).ToList();
@@ -316,7 +319,7 @@ namespace MusicPlayer.Views
                 return (tracks, start);
             }
 
-            var flyout = Create(page, Selected, PlayList);
+            var flyout = Create(page, Selected, PlayList, sourceKey);
             list.RightTapped += (_, e) =>
             {
                 if ((e.OriginalSource as FrameworkElement)?.DataContext is not object item || toTrack(item) == null)

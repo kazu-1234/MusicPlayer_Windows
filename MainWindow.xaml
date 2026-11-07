@@ -29,7 +29,9 @@
                         IsPaneOpen="True"
                         PaneDisplayMode="Left"
                         OpenPaneLength="240"
-                        ItemInvoked="NavView_ItemInvoked">
+                        ItemInvoked="NavView_ItemInvoked"
+                        Expanding="NavView_Expanding"
+                        Collapsed="NavView_Collapsed">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Uid="Nav_NowPlaying" Tag="NowPlaying">
                     <NavigationViewItem.Icon>
@@ -56,8 +58,9 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <!-- 編集系は同じウィンドウ内のページとして切り替える。「プレイリスト」と同じくシェブロン・文字の押下で折りたためる -->
-                <NavigationViewItem x:Name="NavItemEdit" x:Uid="Nav_Edit" SelectsOnInvoked="False" IsExpanded="True">
+                <!-- 編集系は同じウィンドウ内のページとして切り替える。「プレイリスト」と同じくシェブロン・文字の押下で折りたためる。
+                     開閉は前回終了時の状態をコードビハインドで復元する（Settings.NavEditExpanded） -->
+                <NavigationViewItem x:Name="NavItemEdit" x:Uid="Nav_Edit" SelectsOnInvoked="False">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE90F;" />
                     </NavigationViewItem.Icon>

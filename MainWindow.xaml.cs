@@ -86,7 +86,40 @@ namespace MusicPlayer
 
             // サイドバーのプレイリスト一覧は、作成・名前変更・削除・保存のたびに作り直す
             _runtime.AppState.Playlists.Changed += Playlists_Changed;
+            // 「編集」は子項目が XAML で決まっているので、ここで前回の開閉に戻す（「プレイリスト」は一覧の読み込み後に戻す）
+            NavItemEdit.IsExpanded = _runtime.Settings.NavEditExpanded;
             RefreshPlaylistNav();
+        }
+
+        // ───────── サイドバーの開閉の保存 ─────────
+
+        private void NavView_Expanding(NavigationView sender, NavigationViewItemExpandingEventArgs args) =>
+            SaveNavExpanded(args.ExpandingItemContainer, true);
+
+        private void NavView_Collapsed(NavigationView sender, NavigationViewItemCollapsedEventArgs args) =>
+            SaveNavExpanded(args.CollapsedItemContainer, false);
+
+        /// <summary>「プレイリスト」「編集」が開閉されたら、その状態を保存する（次の起動で同じ開閉にするため）。</summary>
+        private void SaveNavExpanded(NavigationViewItemBase? item, bool expanded)
+        {
+            var settings = _runtime.Settings;
+            if (ReferenceEquals(item, NavItemPlaylists))
+            {
+                if (settings.NavPlaylistsExpanded == expanded)
+                    return;
+                settings.NavPlaylistsExpanded = expanded;
+            }
+            else if (ReferenceEquals(item, NavItemEdit))
+            {
+                if (settings.NavEditExpanded == expanded)
+                    return;
+                settings.NavEditExpanded = expanded;
+            }
+            else
+            {
+                return;
+            }
+            settings.Save();
         }
 
         // ───────── タスクバーのプレビューのボタン（前へ／再生・一時停止／次へ） ─────────
@@ -169,12 +202,13 @@ namespace MusicPlayer
                 _playlistNavItems.Add(navItem);
             }
 
-            // 最初の読み込み後に開く。子項目が無いうちから開いた状態にしておくと、
-            // 後から入れた子項目が表示されない（NavigationView の作り直しが起きない）ため
+            // 前回開いていたなら、最初の読み込み後に開く（閉じていたなら閉じたまま）。
+            // 子項目が無いうちから開いた状態にしておくと、後から入れた子項目が表示されない（NavigationView の作り直しが起きない）ため
             if (!_playlistNavExpandedOnce && _playlistNavItems.Count > 0)
             {
                 _playlistNavExpandedOnce = true;
-                NavItemPlaylists.IsExpanded = true;
+                if (_runtime.Settings.NavPlaylistsExpanded)
+                    NavItemPlaylists.IsExpanded = true;
             }
 
             // 作り直すと選択が外れるので、表示中のプレイリストを選び直す
@@ -185,7 +219,7 @@ namespace MusicPlayer
         /// <summary>サイドバーの「プレイリスト」の子項目（各プレイリスト）。</summary>
         private readonly System.Collections.ObjectModel.ObservableCollection<NavigationViewItem> _playlistNavItems = new();
 
-        /// <summary>起動後に一度だけ「プレイリスト」を自動で展開したか（以後はユーザーの開閉を尊重する）。</summary>
+        /// <summary>起動後の最初の読み込みで「プレイリスト」の開閉を復元したか（以後はユーザーの開閉を尊重する）。</summary>
         private bool _playlistNavExpandedOnce;
 
         /// <summary>今表示しているプレイリスト詳細のパス（同じプレイリストへの再遷移を省くため）。</summary>
@@ -423,7 +457,9 @@ namespace MusicPlayer
             {
                 var doc = await state.Playlists.LoadAsync(path);
                 // 見つからない曲は飛ばす（再生が途中で止まらないように）
-                state.Playback.PlayTracks(doc.Entries.Where(x => !x.IsMissing).Select(x => x.Track).ToList());
+                // 再生元はそのプレイリスト（プレイリストを開くと再生中の曲に青い線が出る）
+                state.Playback.PlayTracks(doc.Entries.Where(x => !x.IsMissing).Select(x => x.Track).ToList(),
+                    sourceKey: Services.PlaybackSources.Playlist(path));
             }, root, "nav-playlist-play");
 
             var rename = new MenuFlyoutItem { Text = Strings.Get("Menu_Rename"), Icon = new FontIcon { Glyph = "\uE8AC" } };

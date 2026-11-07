@@ -30,6 +30,12 @@ namespace MusicPlayer.Views
 
         private readonly SortHeader _header;
 
+        /// <summary>このアルバムから再生しているとき、再生中の曲の行を選ぶ（戻ってきたときも青い線を出す）。</summary>
+        private readonly NowPlayingSelection _nowPlaying;
+
+        /// <summary>このページの再生元の識別子（アルバムが決まるまでは null）。</summary>
+        private string? SourceKey => _album == null ? null : PlaybackSources.Album(_album);
+
         public AlbumDetailPage()
         {
             InitializeComponent();
@@ -40,7 +46,9 @@ namespace MusicPlayer.Views
                 ListScroll.ToTop(TracksList); // 並べ替えたら一番上から見せる
             });
             ArtHost.Width = ArtHost.Height = AppConfig.DetailArtSize;
-            TrackMenu.Attach(TracksList, this, () => _tracks.Cast<object>().ToList(), o => o as Track);
+            TrackMenu.Attach(TracksList, this, () => _tracks.Cast<object>().ToList(), o => o as Track, () => SourceKey);
+            // 再生に渡すのは表示中の並び（_tracks）なので、再生元の位置もこの並びで引く
+            _nowPlaying = new NowPlayingSelection(this, TracksList, () => SourceKey, () => _tracks.Cast<object>().ToList(), o => o as Track);
             A11y.Label(MoreButton, Strings.Get("Detail_More"));
         }
 
@@ -61,7 +69,7 @@ namespace MusicPlayer.Views
             // アーティストを開いて「戻る」で帰ってきたら、開く前のスクロール位置に戻す
             ScrollMemory.Restore(this, e, _album, "Tracks", TracksList);
             // 「…」ボタンはアルバム全曲に対する右クリックメニューと同じ内容
-            MoreButton.Flyout = TrackMenu.Create(this, () => _album.Tracks);
+            MoreButton.Flyout = TrackMenu.Create(this, () => _album.Tracks, sourceKey: () => SourceKey);
 
             await _album.EnsureCoverAsync();
             ArtImage.Source = _album.Cover;
@@ -82,25 +90,27 @@ namespace MusicPlayer.Views
             _tracks = SortService.Sort(_album.Tracks, _sort);
             TracksList.ItemsSource = _tracks;
             _header.Refresh();
+            // 一覧を作り直すと選択が消えるので、このアルバムから再生中なら再生中の曲を選び直す
+            _nowPlaying.Refresh();
         }
 
         // 再生は画面に並んでいる順で行う（並べ替えたらその順に再生される）
         private void PlayButton_Click(object sender, RoutedEventArgs e)
         {
             if (_tracks.Count > 0)
-                _state.Playback.PlayTracks(_tracks, 0, shuffle: false);
+                _state.Playback.PlayTracks(_tracks, 0, shuffle: false, sourceKey: SourceKey);
         }
 
         private void ShuffleButton_Click(object sender, RoutedEventArgs e)
         {
             if (_tracks.Count > 0)
-                _state.Playback.PlayTracks(_tracks, 0, shuffle: true);
+                _state.Playback.PlayTracks(_tracks, 0, shuffle: true, sourceKey: SourceKey);
         }
 
         private void TracksList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
             if ((e.OriginalSource as FrameworkElement)?.DataContext is Track track)
-                _state.Playback.PlayTracks(_tracks, _tracks.IndexOf(track));
+                _state.Playback.PlayTracks(_tracks, _tracks.IndexOf(track), sourceKey: SourceKey);
         }
 
         // ───────── アーティスト名・アルバム名のリンク ─────────

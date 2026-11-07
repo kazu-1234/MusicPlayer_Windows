@@ -23,6 +23,34 @@ namespace MusicPlayer.Services
         /// <summary>JapanesePhoneticAnalyzer に一度に渡せる最大文字数（API の制限）。</summary>
         private const int AnalyzerMaxLength = 100;
 
+        // ───────── 数字の読み（ReadNumbers）の調整値 ─────────
+
+        /// <summary>
+        /// 数字の直後に付いたとき読みに置き換える記号（360° → さんびゃくろくじゅうど）。
+        /// 読みは NFKC 正規化済み（Normalize）なので、℃ は「°c」、全角の ％ は「%」になってから届く。
+        /// 長いものから順に照合する（「°c」を「°」より先に）。
+        /// </summary>
+        private static readonly (string Symbol, string Reading)[] NumberUnitReadings =
+        {
+            ("°c", "ど"),
+            ("°f", "ど"),
+            ("°", "ど"),
+            ("%", "ぱーせんと"),
+            ("‰", "ぱーみる"),
+        };
+
+        /// <summary>数として読む最大の桁数（兆の位まで = 16 桁）。これより長い数字や 0 始まり（007 など）は 1 文字ずつ読む。</summary>
+        private const int NumberMaxDigits = 16;
+
+        /// <summary>0〜9 の読み。4 = よん・7 = なな・9 = きゅう（曲名で一般的な読み方）。</summary>
+        private static readonly string[] DigitReadings = { "ぜろ", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう" };
+
+        /// <summary>4 桁ごとの大きな位（なし・万・億・兆）。</summary>
+        private static readonly string[] LargeUnits = { "", "まん", "おく", "ちょう" };
+
+        /// <summary>同じ読みを並べ替えのたびに変換し直さないための記録。</summary>
+        private static readonly ConcurrentDictionary<string, string> NumberMemo = new();
+
         /// <summary>
         /// 表示名と、タグのソート用の読み（TITLESORT など。無ければ空）から、並べ替え用の読みを返す。
         /// 返す文字列はひらがな・半角・小文字にそろえてある（比較しやすくするため）。
@@ -107,6 +135,118 @@ namespace MusicPlayer.Services
                 AppRuntime.AppendLifetimeLog($"reading-failed {ex.GetType().Name}: {ex.Message}");
                 return text;
             }
+        }
+
+        // ───────── 数字の読み ─────────
+
+        /// <summary>
+        /// 読み（Normalize 済み）の中の数字を、ひらがなの数の読みにする（17さい → じゅうななさい、360° → さんびゃくろくじゅうど）。
+        /// 「漢字も読みでかなと混ぜる」設定で、数字で始まる名前を漢字と同じく読みの位置に並べるために使う。
+        /// 半角の 0〜9 だけを対象にする（全角数字は Normalize で半角になっている）。
+        /// </summary>
+        public static string ReadNumbers(string reading)
+        {
+            if (!reading.Any(c => c is >= '0' and <= '9'))
+                return reading;
+            return NumberMemo.GetOrAdd(reading, ReadNumbersCore);
+        }
+
+        private static string ReadNumbersCore(string s)
+        {
+            var sb = new StringBuilder(s.Length * 3);
+            int i = 0;
+            while (i < s.Length)
+            {
+                if (s[i] is not (>= '0' and <= '9'))
+                {
+                    sb.Append(s[i++]);
+                    continue;
+                }
+
+                // 連続する数字をひとまとまりとして読む
+                int start = i;
+                while (i < s.Length && s[i] is >= '0' and <= '9')
+                    i++;
+                sb.Append(NumberToKana(s[start..i]));
+
+                // 直後の単位記号（° % など）も読みにする
+                foreach (var (symbol, unit) in NumberUnitReadings)
+                {
+                    if (i + symbol.Length <= s.Length && string.CompareOrdinal(s, i, symbol, 0, symbol.Length) == 0)
+                    {
+                        sb.Append(unit);
+                        i += symbol.Length;
+                        break;
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 数字の並び（0〜9 だけ）を数の読みにする。4 桁ずつ（万・億・兆）に分けて、各 4 桁を 千・百・十・一 で読む。
+        /// 0 始まり（007）や長すぎる数字は、数としては読めないので 1 文字ずつ読む（ぜろぜろなな）。
+        /// </summary>
+        private static string NumberToKana(string digits)
+        {
+            if (digits == "0")
+                return DigitReadings[0];
+            if (digits[0] == '0' || digits.Length > NumberMaxDigits)
+                return string.Concat(digits.Select(c => DigitReadings[c - '0']));
+
+            var sb = new StringBuilder();
+            // 上の位の 4 桁から順に読む（例: 12345 → 1 / 2345 → いちまん にせんさんびゃくよんじゅうご）
+            int groups = (digits.Length + 3) / 4;
+            for (int g = groups - 1; g >= 0; g--)
+            {
+                int end = digits.Length - g * 4;
+                int begin = Math.Max(0, end - 4);
+                int value = int.Parse(digits[begin..end], CultureInfo.InvariantCulture);
+                if (value == 0)
+                    continue; // 1 0000 0000 の「0000」は読まない
+                string part = FourDigitsToKana(value);
+                // 兆は 1・8 のとき音が変わる（いっちょう・はっちょう）
+                if (g == 3 && part.EndsWith("いち", StringComparison.Ordinal))
+                    part = part[..^2] + "いっ";
+                else if (g == 3 && part.EndsWith("はち", StringComparison.Ordinal))
+                    part = part[..^2] + "はっ";
+                sb.Append(part).Append(LargeUnits[g]);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>1〜9999 を読む。百・千は 3・6・8 で音が変わる（さんびゃく・ろっぴゃく・はっぴゃく・さんぜん・はっせん）。</summary>
+        private static string FourDigitsToKana(int n)
+        {
+            var sb = new StringBuilder();
+            int thousands = n / 1000, hundreds = n / 100 % 10, tens = n / 10 % 10, ones = n % 10;
+
+            if (thousands > 0)
+            {
+                sb.Append(thousands switch
+                {
+                    1 => "せん",
+                    3 => "さんぜん",
+                    8 => "はっせん",
+                    _ => DigitReadings[thousands] + "せん"
+                });
+            }
+            if (hundreds > 0)
+            {
+                sb.Append(hundreds switch
+                {
+                    1 => "ひゃく",
+                    3 => "さんびゃく",
+                    6 => "ろっぴゃく",
+                    8 => "はっぴゃく",
+                    _ => DigitReadings[hundreds] + "ひゃく"
+                });
+            }
+            if (tens > 0)
+                sb.Append(tens == 1 ? "じゅう" : DigitReadings[tens] + "じゅう");
+            if (ones > 0)
+                sb.Append(DigitReadings[ones]);
+            return sb.ToString();
         }
 
         /// <summary>カタカナ（ァ〜ヶ）を同じ音のひらがなにする（長音「ー」などはそのまま）。</summary>

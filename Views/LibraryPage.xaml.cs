@@ -20,11 +20,15 @@ namespace MusicPlayer.Views
         // 現在の絞り込み結果（右クリックの「再生」で一覧の続きを再生するのに使う）
         private List<Track> _visibleTracks = new();
 
+        /// <summary>曲一覧から再生しているとき、再生中の曲の行を選ぶ（ほかのページから戻ってきたときも青い線を出す）。</summary>
+        private readonly NowPlayingSelection? _nowPlaying;
+
         public LibraryPage()
         {
             InitializeComponent();
             A11y.Label(RescanButton, Strings.Get("Library_Rescan"));
-            TrackMenu.Attach(SongsList, this, () => _visibleTracks, o => o as Track);
+            TrackMenu.Attach(SongsList, this, () => _visibleTracks, o => o as Track, () => PlaybackSources.LibrarySongs);
+            _nowPlaying = new NowPlayingSelection(this, SongsList, () => PlaybackSources.LibrarySongs, () => _visibleTracks, o => o as Track);
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -171,6 +175,8 @@ namespace MusicPlayer.Views
                     _visibleTracks = SortService.Sort(_state.Library.Tracks.Where(TrackMatches), settings.SongsSort);
                     _songsHeader?.Refresh();
                     SongsList.ItemsSource = _visibleTracks;
+                    // 一覧を作り直すと選択が消えるので、曲一覧から再生中なら再生中の曲を選び直す（XAML 読み込み中はまだ null）
+                    _nowPlaying?.Refresh();
                     count = _visibleTracks.Count;
                     break;
                 case "Artists":
@@ -247,13 +253,14 @@ namespace MusicPlayer.Views
         {
             string format = EffectiveFormat;
             var tracks = _state.Library.Tracks.Where(t => format.Length == 0 || t.Format == format).ToList();
-            _state.Playback.PlayTracks(tracks, 0, shuffle: true);
+            // 曲一覧に並ぶ曲の再生なので、再生元は曲一覧にする（曲一覧に切り替えると再生中の曲に青い線が出る）
+            _state.Playback.PlayTracks(tracks, 0, shuffle: true, sourceKey: PlaybackSources.LibrarySongs);
         }
 
         private void SongsList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
             if ((e.OriginalSource as FrameworkElement)?.DataContext is Track track)
-                _state.Playback.PlayTracks(_visibleTracks, _visibleTracks.IndexOf(track));
+                _state.Playback.PlayTracks(_visibleTracks, _visibleTracks.IndexOf(track), sourceKey: PlaybackSources.LibrarySongs);
         }
 
         private void AlbumsGrid_ItemClick(object sender, ItemClickEventArgs e)
@@ -273,7 +280,8 @@ namespace MusicPlayer.Views
         {
             if ((e.OriginalSource as FrameworkElement)?.DataContext is Album album)
             {
-                TrackMenu.Create(this, () => album.Tracks)
+                // 再生元はそのアルバム（アルバムを開くと再生中の曲に青い線が出る）
+                TrackMenu.Create(this, () => album.Tracks, sourceKey: () => PlaybackSources.Album(album))
                     .ShowAt(AlbumsGrid, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(AlbumsGrid) });
                 e.Handled = true;
             }
@@ -289,7 +297,7 @@ namespace MusicPlayer.Views
         {
             if ((e.OriginalSource as FrameworkElement)?.DataContext is Artist artist)
             {
-                TrackMenu.Create(this, () => artist.Tracks)
+                TrackMenu.Create(this, () => artist.Tracks, sourceKey: () => PlaybackSources.Artist(artist))
                     .ShowAt(ArtistsGrid, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(ArtistsGrid) });
                 e.Handled = true;
             }

@@ -54,6 +54,15 @@ namespace MusicPlayer.Views
 
         private bool AutoSave => _state.Settings.PlaylistAutoSave;
 
+        /// <summary>このプレイリストから再生しているとき、再生中の曲の行を選ぶ（戻ってきたときも青い線を出す）。</summary>
+        private readonly NowPlayingSelection _nowPlaying;
+
+        /// <summary>このページの再生元の識別子（プレイリストを読み込むまでは null）。</summary>
+        private string? SourceKey => _doc == null ? null : PlaybackSources.Playlist(_doc.Path);
+
+        /// <summary>再生に渡す項目（見つからない曲を除いた並び）。再生元の位置はこの並びの位置になる。</summary>
+        private System.Collections.Generic.List<object> PlayableEntries() => _entries.Where(x => !x.IsMissing).Cast<object>().ToList();
+
         public PlaylistDetailPage()
         {
             InitializeComponent();
@@ -68,7 +77,9 @@ namespace MusicPlayer.Views
             _header = new SortHeader(EntriesHeader, () => _sort, ApplySort);
             EntriesList.ItemsSource = _entries;
             _entries.CollectionChanged += Entries_CollectionChanged;
-            TrackMenu.Attach(EntriesList, this, () => _entries.Where(x => !x.IsMissing).Cast<object>().ToList(),
+            TrackMenu.Attach(EntriesList, this, PlayableEntries,
+                o => o is PlaylistEntry { IsMissing: false } entry ? entry.Track : null, () => SourceKey);
+            _nowPlaying = new NowPlayingSelection(this, EntriesList, () => SourceKey, PlayableEntries,
                 o => o is PlaylistEntry { IsMissing: false } entry ? entry.Track : null);
 
             A11y.Label(MoveUpButton, Strings.Get("Playlist_MoveUp"));
@@ -116,6 +127,8 @@ namespace MusicPlayer.Views
                 _undo.Clear(); // 読み直したら履歴は持ち越さない（古い行に戻すと再生可否が古いままになるため）
                 ClearSortMark();
                 SetDirty(false);
+                // 読み込み直すと選択が消えるので、このプレイリストから再生中なら再生中の曲を選び直す
+                _nowPlaying.Refresh();
             }
             catch (Exception ex)
             {
@@ -270,7 +283,7 @@ namespace MusicPlayer.Views
                 return;
 
             int start = startFrom == null ? 0 : Math.Max(0, playable.IndexOf(startFrom));
-            _state.Playback.PlayTracks(playable.Select(x => x.Track).ToList(), start, shuffle);
+            _state.Playback.PlayTracks(playable.Select(x => x.Track).ToList(), start, shuffle, SourceKey);
         }
 
         private void EntriesList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

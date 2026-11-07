@@ -26,6 +26,23 @@ namespace MusicPlayer.Services
     public readonly record struct QueueSlot(int Id, Track Track);
 
     /// <summary>
+    /// 再生元のページの識別子（PlaybackService.SourceKey）の作り方。再生を始めるページと、戻ってきたときに
+    /// 「自分が再生元か」を確かめるページで同じ規則を使うため、ここにまとめる。
+    /// </summary>
+    public static class PlaybackSources
+    {
+        /// <summary>ライブラリの曲一覧。</summary>
+        public const string LibrarySongs = "library:songs";
+
+        public static string Playlist(string path) => "playlist:" + path.ToLowerInvariant();
+
+        /// <summary>アルバムは「アーティスト|アルバム|形式」のキーで見分ける（同名の別形式は別の再生元）。</summary>
+        public static string Album(Album album) => "album:" + album.Key;
+
+        public static string Artist(Artist artist) => "artist:" + artist.Name;
+    }
+
+    /// <summary>
     /// 再生エンジン。Windows 標準の MediaPlayer + MediaPlaybackList を使う。
     /// - FLAC / MP3 / WAV / M4A を追加 DLL なしで再生できる
     /// - MediaPlaybackList は次の曲を先読みするので曲間が途切れない（ギャップレス）
@@ -36,6 +53,12 @@ namespace MusicPlayer.Services
     {
         /// <summary>MediaSource.CustomProperties に入れる、曲を引き当てるための ID のキー名。</summary>
         private const string IdKey = "mp.id";
+
+        /// <summary>
+        /// MediaSource.CustomProperties に入れる、再生元の一覧（プレイリスト・アルバムなど）での位置のキー名。
+        /// 再生元のページに戻ったとき、同じ曲が 2 回入っていても「再生中の行」を正しく選ぶために使う。
+        /// </summary>
+        private const string SourceIndexKey = "mp.src";
 
         private readonly DispatcherQueue _ui;
         private readonly Settings _settings;
@@ -66,6 +89,19 @@ namespace MusicPlayer.Services
         // ───────── 状態 ─────────
 
         public Track? CurrentTrack { get; private set; }
+
+        /// <summary>
+        /// 今のキューをどのページから再生したか（"playlist:パス" など。PlaybackSources で作る）。null = 再生元なし。
+        /// キューを丸ごと差し替えたときだけ変わる（「次に再生」「キューに追加」では変えない）。
+        /// </summary>
+        public string? SourceKey { get; private set; }
+
+        /// <summary>今の曲の、再生元の一覧での位置（キューに後から追加した曲・再生元なしなら -1）。</summary>
+        public int CurrentSourceIndex => _list.CurrentItem is { } item ? SourceIndexOf(item) : -1;
+
+        /// <summary>再生順の各曲の、再生元の一覧での位置（終了時にキューを保存するため）。</summary>
+        public IReadOnlyList<int> PlayOrderSourceIndexes =>
+            OrderedItems().Where(i => TrackOf(i) != null).Select(SourceIndexOf).ToList();
 
         public bool IsPlaying => _player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
 
@@ -162,7 +198,8 @@ namespace MusicPlayer.Services
         // ───────── 操作 ─────────
 
         /// <summary>曲一覧で再生キューを置き換えて、startIndex の曲から再生する。</summary>
-        public void PlayTracks(IReadOnlyList<Track> tracks, int startIndex = 0, bool? shuffle = null)
+        /// <param name="sourceKey">再生元のページの識別子（PlaybackSources）。再生元に戻ったとき再生中の行を選ぶのに使う。</param>
+        public void PlayTracks(IReadOnlyList<Track> tracks, int startIndex = 0, bool? shuffle = null, string? sourceKey = null)
         {
             if (tracks.Count == 0)
                 return;
@@ -173,21 +210,8 @@ namespace MusicPlayer.Services
                 _settings.Save();
             }
 
-            // 新しいリストを作って差し替える（古いリストのイベントは外す）
-            QueueGeneration++;
-            DetachList(_list);
-            _tracksById.Clear();
-            _list = new MediaPlaybackList
-            {
-                ShuffleEnabled = _settings.Shuffle,
-                AutoRepeatEnabled = _settings.Repeat == RepeatMode.All,
-                // 次の曲を数秒前から準備して、曲間の無音を無くす
-                MaxPrefetchTime = TimeSpan.FromSeconds(5)
-            };
-            AttachList(_list);
-
-            foreach (var track in tracks)
-                _list.Items.Add(CreateItem(track));
+            // 再生元の一覧の位置は、渡された一覧の順番そのもの（0, 1, 2, …）
+            ReplaceList(tracks, Enumerable.Range(0, tracks.Count).ToList(), sourceKey);
 
             startIndex = Math.Clamp(startIndex, 0, tracks.Count - 1);
             // シャッフル時に「全曲をシャッフル再生」なら先頭曲もランダムにする
@@ -200,6 +224,55 @@ namespace MusicPlayer.Services
 
             ModesChanged?.Invoke();
             QueueChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 前回終了時のキューを、再生せずに戻す（index の曲を選んだ状態・0 秒・一時停止）。
+        /// tracks は保存した再生順のまま渡す。シャッフル中でも並びを作り直さず、同じ順で続きを再生できるようにする。
+        /// </summary>
+        /// <param name="sourceIndexes">各曲の再生元の一覧での位置（tracks と同じ数。-1 = キューに後から追加した曲）。</param>
+        public void RestoreQueue(IReadOnlyList<Track> tracks, IReadOnlyList<int> sourceIndexes, int index, string? sourceKey)
+        {
+            if (tracks.Count == 0)
+                return;
+
+            ReplaceList(tracks, sourceIndexes, sourceKey);
+            // シャッフル有効のリストは曲を入れたときに勝手に混ぜるので、保存した順（= Items の順）に戻す
+            if (_list.ShuffleEnabled)
+                _list.SetShuffledItems(_list.Items.ToList());
+
+            index = Math.Clamp(index, 0, tracks.Count - 1);
+            _list.StartingItem = _list.Items[index];
+
+            // 読み込んだだけで再生が始まらないよう、自動再生を切ってから渡す（Play() も呼ばない）
+            _player.AutoPlay = false;
+            _player.Source = _list;
+
+            // 再生バー・再生中画面に曲名を出す（CurrentItemChanged は読み込み後に来るが、先に表示しておく）
+            CurrentTrack = tracks[index];
+            CurrentTrackChanged?.Invoke();
+            ModesChanged?.Invoke();
+            QueueChanged?.Invoke();
+        }
+
+        /// <summary>新しい MediaPlaybackList を作って曲を入れ、今のリストと差し替える（古いリストのイベントは外す）。</summary>
+        private void ReplaceList(IReadOnlyList<Track> tracks, IReadOnlyList<int> sourceIndexes, string? sourceKey)
+        {
+            QueueGeneration++;
+            SourceKey = sourceKey;
+            DetachList(_list);
+            _tracksById.Clear();
+            _list = new MediaPlaybackList
+            {
+                ShuffleEnabled = _settings.Shuffle,
+                AutoRepeatEnabled = _settings.Repeat == RepeatMode.All,
+                // 次の曲を数秒前から準備して、曲間の無音を無くす
+                MaxPrefetchTime = TimeSpan.FromSeconds(5)
+            };
+            AttachList(_list);
+
+            for (int i = 0; i < tracks.Count; i++)
+                _list.Items.Add(CreateItem(tracks[i], i < sourceIndexes.Count ? sourceIndexes[i] : -1));
         }
 
         /// <summary>キューの最後に追加する（何も再生していなければそのまま再生を始める）。</summary>
@@ -477,7 +550,8 @@ namespace MusicPlayer.Services
         /// 何千曲をキューに入れても一瞬で終わる。
         /// ※ MediaBinder + StorageFile 方式はパッケージ化しないアプリだと SourceNotSupported になるため使わない。
         /// </summary>
-        private MediaPlaybackItem CreateItem(Track track)
+        /// <param name="sourceIndex">再生元の一覧での位置（キューに後から追加した曲は -1）。</param>
+        private MediaPlaybackItem CreateItem(Track track, int sourceIndex = -1)
         {
             int id = ++_nextId;
             _tracksById[id] = track;
@@ -485,6 +559,7 @@ namespace MusicPlayer.Services
             // new Uri(パス) は空白・# なども正しくエスケープした file:/// URI にしてくれる
             var source = MediaSource.CreateFromUri(new Uri(track.Path));
             source.CustomProperties[IdKey] = id;
+            source.CustomProperties[SourceIndexKey] = sourceIndex;
 
             var item = new MediaPlaybackItem(source);
             ApplyBasicDisplayProperties(item, track);
@@ -577,6 +652,9 @@ namespace MusicPlayer.Services
 
         private static int IdOf(MediaPlaybackItem item) =>
             item.Source.CustomProperties.TryGetValue(IdKey, out object? value) && value is int id ? id : -1;
+
+        private static int SourceIndexOf(MediaPlaybackItem item) =>
+            item.Source.CustomProperties.TryGetValue(SourceIndexKey, out object? value) && value is int index ? index : -1;
 
         private Track? TrackOf(MediaPlaybackItem item) =>
             _tracksById.TryGetValue(IdOf(item), out var track) ? track : null;
