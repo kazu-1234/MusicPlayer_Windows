@@ -528,6 +528,8 @@ namespace MusicPlayer.Views
             MessageBar.IsOpen = false;
 
             var outputs = new List<string>();
+            // この取り込みで使ったファイル名（同じ曲名が 2 曲あるとき、後の曲が前の曲を上書きしないように）
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var encodeTasks = new List<Task>();
             using var encodeGate = new SemaphoreSlim(AppConfig.ConvertParallelism);
             int errors = 0;
@@ -544,7 +546,7 @@ namespace MusicPlayer.Views
                 {
                     token.ThrowIfCancellationRequested();
                     string title = item.Title.Trim().Length > 0 ? item.Title.Trim() : Strings.Format("Rip_TrackDefault", item.Number);
-                    string dest = Path.Combine(folder, $"{item.Number:00} {PlaylistService.SanitizeFileName(title)}{AudioFormatInfo.Extension(format)}");
+                    string dest = Path.Combine(folder, UniqueFileName(PlaylistService.SanitizeFileName(title), AudioFormatInfo.Extension(format), usedNames));
                     string wav = Path.Combine(tempDir, $"{Guid.NewGuid():N}.wav");
                     bool needsEncode = format != AudioFormat.Wav;
 
@@ -641,6 +643,18 @@ namespace MusicPlayer.Views
 
             if (outputs.Count > 0)
                 await _state.Library.RefreshFilesAsync(outputs);
+        }
+
+        /// <summary>
+        /// 取り込むファイルの名前（曲名だけ。トラック番号は付けない。番号はタグに入る）。
+        /// 同じ取り込みの中で同じ名前が出たら「曲名 (2)」のように番号を付けて分ける。
+        /// </summary>
+        private static string UniqueFileName(string baseName, string extension, HashSet<string> used)
+        {
+            string name = baseName + extension;
+            for (int n = 2; !used.Add(name); n++)
+                name = $"{baseName} ({n}){extension}";
+            return name;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
