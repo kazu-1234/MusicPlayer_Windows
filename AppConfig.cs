@@ -336,5 +336,25 @@ namespace MusicPlayer
 
         /// <summary>同期画面の削除候補・転送予定の一覧に表示する最大件数（多すぎると画面が重くなるため）。</summary>
         public const int SyncPreviewMaxItems = 500;
+
+        // ───────── iPhone 同期（iTunes 経由） ─────────
+
+        /// <summary>iTunes を外から操作する COM の名前（iTunes が入っていればこの名前で登録されている）。</summary>
+        public const string ITunesProgId = "iTunes.Application";
+
+        /// <summary>
+        /// iPhone の「ミュージック」へそのまま同期できる形式。これ以外（FLAC など）の曲は、
+        /// 同じ名前の ITunesPreferredExtension のファイルに読み替えて iTunes に渡す。
+        /// </summary>
+        public static readonly string[] ITunesSyncExtensions = { ".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff" };
+
+        /// <summary>同期できない形式の曲を読み替えるときに探す拡張子（FLAC と並べて MP3 を持っている前提）。</summary>
+        public const string ITunesPreferredExtension = ".mp3";
+
+        /// <summary>iTunes へ曲を追加したとき、取り込み完了を確かめる間隔（ミリ秒）。</summary>
+        public const int ITunesAddPollMs = 100;
+
+        /// <summary>結果のお知らせに名前を並べる、入れられなかった曲の最大件数（多すぎると読めないため）。</summary>
+        public const int ITunesSkippedPreviewCount = 5;
     }
 }

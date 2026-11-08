@@ -136,6 +136,24 @@
                         <StackPanel x:Name="PlaylistPanel" Margin="56,8,16,8" />
                     </controls:SettingsExpander.ItemsHeader>
                 </controls:SettingsExpander>
+
+                <!-- ───── iPhone（iTunes 経由）: アプリのプレイリストを同じ名前の iTunes のプレイリストへ書き写し、iTunes に iPhone を同期させる ───── -->
+                <TextBlock x:Uid="Sync_SectionITunes" Style="{StaticResource SettingsSectionHeaderStyle}" />
+
+                <controls:SettingsCard x:Uid="Sync_ITunes">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8EA;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <Button x:Name="ITunesButton" Click="ITunesButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE895;" FontSize="14" />
+                            <TextBlock x:Uid="Sync_ITunesRun" />
+                        </StackPanel>
+                    </Button>
+                </controls:SettingsCard>
+
+                <TextBlock x:Name="ITunesStatusText" Margin="0,8,0,0" Style="{StaticResource CaptionTextBlockStyle}"
+                           TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
         </Grid>
     </shared:PageScrollHost>

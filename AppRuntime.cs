@@ -28,7 +28,8 @@ namespace MusicPlayer
             var playback = new PlaybackService(UiDispatcher, settings);
             var playlists = new PlaylistService(settings, library);
             var sync = new AndroidSyncService(settings, library, playlists);
-            _appState = new AppState(settings, library, playback, playlists, sync);
+            var iTunesSync = new ITunesSyncService(playlists);
+            _appState = new AppState(settings, library, playback, playlists, sync, iTunesSync);
         }
 
         public AppState AppState => _appState;

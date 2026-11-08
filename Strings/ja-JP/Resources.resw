@@ -918,4 +918,55 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Tag_ReadingSaved" xml:space="preserve">
     <value>読みを保存しました</value>
   </data>
+  <data name="Sync_SectionITunes.Text" xml:space="preserve">
+    <value>iPhone（iTunes 経由）</value>
+  </data>
+  <data name="Sync_ITunes.Header" xml:space="preserve">
+    <value>プレイリストを iTunes へ反映して iPhone を同期</value>
+  </data>
+  <data name="Sync_ITunes.Description" xml:space="preserve">
+    <value>このアプリのプレイリストで、同じ名前の iTunes のプレイリストの中身を書き換えます（無ければ作ります）。FLAC の曲は同じ名前の MP3 に読み替えます。iPhone がつながっていれば、そのまま同期を始めます。</value>
+  </data>
+  <data name="Sync_ITunesRun.Text" xml:space="preserve">
+    <value>反映して同期</value>
+  </data>
+  <data name="ITunes_NotInstalled" xml:space="preserve">
+    <value>iTunes が見つかりません。iTunes をインストールしてください。</value>
+  </data>
+  <data name="ITunes_ReadingPlaylists" xml:space="preserve">
+    <value>プレイリストを読み込んでいます…</value>
+  </data>
+  <data name="ITunes_Connecting" xml:space="preserve">
+    <value>iTunes に接続しています…</value>
+  </data>
+  <data name="ITunes_ReadingLibrary" xml:space="preserve">
+    <value>iTunes のライブラリを読み込んでいます…</value>
+  </data>
+  <data name="ITunes_ApplyingFormat" xml:space="preserve">
+    <value>反映中: {0}（{1} / {2}）</value>
+  </data>
+  <data name="ITunes_StartingDeviceSync" xml:space="preserve">
+    <value>iPhone の同期を開始しています…</value>
+  </data>
+  <data name="ITunes_DoneFormat" xml:space="preserve">
+    <value>iTunes に反映しました: プレイリスト {0}（新規 {1}・変更なし {2}）、iTunes に追加した曲 {3}</value>
+  </data>
+  <data name="ITunes_SkippedFormat" xml:space="preserve">
+    <value>入れられなかった曲 {0}（ファイルが無い、または MP3 が見つからない）: {1}</value>
+  </data>
+  <data name="ITunes_SmartConflictFormat" xml:space="preserve">
+    <value>同じ名前のスマートプレイリストが iTunes にあるため、書き換えませんでした: {0}</value>
+  </data>
+  <data name="ITunes_DeviceSyncStarted" xml:space="preserve">
+    <value>iPhone の同期を開始しました。進み具合は iTunes で確認できます。</value>
+  </data>
+  <data name="ITunes_NoDevice" xml:space="preserve">
+    <value>iPhone がつながっていないため、iTunes への反映だけ行いました。</value>
+  </data>
+  <data name="ITunes_FailedFormat" xml:space="preserve">
+    <value>iTunes への反映に失敗しました: {0}</value>
+  </data>
+  <data name="ITunes_ListSeparator" xml:space="preserve">
+    <value>、</value>
+  </data>
 </root>

@@ -918,4 +918,55 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Tag_ReadingSaved" xml:space="preserve">
     <value>Reading saved</value>
   </data>
+  <data name="Sync_SectionITunes.Text" xml:space="preserve">
+    <value>iPhone (via iTunes)</value>
+  </data>
+  <data name="Sync_ITunes.Header" xml:space="preserve">
+    <value>Copy playlists to iTunes and sync iPhone</value>
+  </data>
+  <data name="Sync_ITunes.Description" xml:space="preserve">
+    <value>Replaces the contents of iTunes playlists that have the same names as this app's playlists (creates them if missing). FLAC tracks are replaced with MP3 files of the same name. If an iPhone is connected, syncing starts right away.</value>
+  </data>
+  <data name="Sync_ITunesRun.Text" xml:space="preserve">
+    <value>Copy and sync</value>
+  </data>
+  <data name="ITunes_NotInstalled" xml:space="preserve">
+    <value>iTunes was not found. Please install iTunes.</value>
+  </data>
+  <data name="ITunes_ReadingPlaylists" xml:space="preserve">
+    <value>Reading playlists…</value>
+  </data>
+  <data name="ITunes_Connecting" xml:space="preserve">
+    <value>Connecting to iTunes…</value>
+  </data>
+  <data name="ITunes_ReadingLibrary" xml:space="preserve">
+    <value>Reading the iTunes library…</value>
+  </data>
+  <data name="ITunes_ApplyingFormat" xml:space="preserve">
+    <value>Updating: {0} ({1} / {2})</value>
+  </data>
+  <data name="ITunes_StartingDeviceSync" xml:space="preserve">
+    <value>Starting iPhone sync…</value>
+  </data>
+  <data name="ITunes_DoneFormat" xml:space="preserve">
+    <value>Updated iTunes: {0} playlists ({1} new, {2} unchanged), {3} tracks added to iTunes</value>
+  </data>
+  <data name="ITunes_SkippedFormat" xml:space="preserve">
+    <value>{0} tracks could not be added (file missing or no MP3 found): {1}</value>
+  </data>
+  <data name="ITunes_SmartConflictFormat" xml:space="preserve">
+    <value>Skipped because iTunes has a smart playlist with the same name: {0}</value>
+  </data>
+  <data name="ITunes_DeviceSyncStarted" xml:space="preserve">
+    <value>iPhone sync started. You can check its progress in iTunes.</value>
+  </data>
+  <data name="ITunes_NoDevice" xml:space="preserve">
+    <value>No iPhone is connected, so only iTunes was updated.</value>
+  </data>
+  <data name="ITunes_FailedFormat" xml:space="preserve">
+    <value>Failed to update iTunes: {0}</value>
+  </data>
+  <data name="ITunes_ListSeparator" xml:space="preserve">
+    <value>, </value>
+  </data>
 </root>

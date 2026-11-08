@@ -48,12 +48,70 @@ namespace MusicPlayer.Views
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
+            UpdateITunesUi();
             // 同期中に別ページへ行って戻ってきた場合は、表示を作り直さない（進捗表示を消さないため）
             if (Sync.IsRunning)
                 return;
 
             LoadDevices();
             SafeAsync.Run(RebuildTargetsAsync, XamlRoot, "sync-targets");
+        }
+
+        // ───────── iPhone（iTunes 経由） ─────────
+
+        /// <summary>iTunes が入っていない・反映中のときはボタンを押せなくする。</summary>
+        private void UpdateITunesUi()
+        {
+            bool available = ITunesSyncService.IsAvailable;
+            ITunesButton.IsEnabled = available && !_state.ITunesSync.IsRunning;
+            if (!available)
+                ShowITunesStatus(Strings.Get("ITunes_NotInstalled"));
+        }
+
+        private void ShowITunesStatus(string text)
+        {
+            ITunesStatusText.Text = text;
+            ITunesStatusText.Visibility = Visibility.Visible;
+        }
+
+        private void ITunesButton_Click(object sender, RoutedEventArgs e) => SafeAsync.Run(async () =>
+        {
+            ITunesButton.IsEnabled = false;
+            try
+            {
+                // Progress は作ったスレッド（UI）で表示を書き換えるので、COM 用の別スレッドから呼んでも安全
+                var progress = new Progress<string>(ShowITunesStatus);
+                var result = await _state.ITunesSync.RunAsync(progress);
+                ShowITunesStatus(FormatITunesResult(result));
+            }
+            catch (Exception ex)
+            {
+                // iTunes が応答しない・途中で閉じられたなど。画面に理由を出して、もう一度押せるようにする
+                ShowITunesStatus(Strings.Format("ITunes_FailedFormat", ex.Message));
+                AppRuntime.AppendLifetimeLog($"itunes-sync-failed {ex.GetType().Name}: {ex.Message}");
+            }
+            finally
+            {
+                UpdateITunesUi();
+            }
+        }, XamlRoot, "itunes-sync");
+
+        /// <summary>結果のお知らせ文（反映の件数 → 入れられなかった曲 → スマートプレイリストとの重なり → iPhone の同期の有無）。</summary>
+        private static string FormatITunesResult(ITunesSyncResult result)
+        {
+            var lines = new List<string>
+            {
+                Strings.Format("ITunes_DoneFormat", result.Playlists, result.Created, result.Unchanged, result.AddedToLibrary)
+            };
+            if (result.Skipped.Count > 0)
+            {
+                var names = result.Skipped.Take(AppConfig.ITunesSkippedPreviewCount).Select(System.IO.Path.GetFileName);
+                lines.Add(Strings.Format("ITunes_SkippedFormat", result.Skipped.Count, string.Join(Strings.Get("ITunes_ListSeparator"), names)));
+            }
+            if (result.SmartConflicts.Count > 0)
+                lines.Add(Strings.Format("ITunes_SmartConflictFormat", string.Join(Strings.Get("ITunes_ListSeparator"), result.SmartConflicts)));
+            lines.Add(Strings.Get(result.DeviceSyncStarted ? "ITunes_DeviceSyncStarted" : "ITunes_NoDevice"));
+            return string.Join(Environment.NewLine, lines);
         }
 
         // ───────── 接続先 ─────────

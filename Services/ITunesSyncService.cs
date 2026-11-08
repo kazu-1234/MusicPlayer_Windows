@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace MusicPlayer.Services
+{
+    /// <summary>iTunes への反映の結果（同期画面のお知らせに使う）。</summary>
+    public sealed class ITunesSyncResult
+    {
+        /// <summary>反映したプレイリストの数（変更なしも含む）。</summary>
+        public int Playlists { get; set; }
+
+        /// <summary>そのうち iTunes に無かったので新しく作った数。</summary>
+        public int Created { get; set; }
+
+        /// <summary>そのうち中身が同じだったので触らなかった数。</summary>
+        public int Unchanged { get; set; }
+
+        /// <summary>iTunes のライブラリに無かったので追加した曲の数。</summary>
+        public int AddedToLibrary { get; set; }
+
+        /// <summary>ファイルが無い・同期できる形式が見つからないなどで、iTunes に入れられなかった曲。</summary>
+        public List<string> Skipped { get; } = new();
+
+        /// <summary>同じ名前のスマートプレイリストが iTunes にあったため、書き換えなかったプレイリスト名。</summary>
+        public List<string> SmartConflicts { get; } = new();
+
+        /// <summary>iPhone がつながっていて同期を始めたか。</summary>
+        public bool DeviceSyncStarted { get; set; }
+    }
+
+    /// <summary>
+    /// このアプリのプレイリストを、同じ名前の iTunes のプレイリストへ書き写し、iPhone の同期を始める（PC → iTunes → iPhone）。
+    ///
+    /// しくみ:
+    /// - iTunes の COM（AppConfig.ITunesProgId）で操作する。iPhone の「ミュージック」へ曲を入れられるのは Apple のソフトだけなので、
+    ///   同期そのものは iTunes に任せ、このアプリは「iTunes のプレイリストの中身」をそろえる。
+    /// - iTunes のプレイリストは消して作り直さず、中身だけを入れ替える。
+    ///   iTunes の「選択したプレイリストを同期」はプレイリストごとの内部 ID で覚えているので、作り直すと同期対象から外れてしまうため。
+    /// - アプリに無い iTunes のプレイリストには触らない。
+    ///
+    /// AppRuntime が所有する（画面を離れて戻っても、実行中かどうかを持ち続けるため）。
+    /// </summary>
+    public sealed class ITunesSyncService
+    {
+        // iTunes COM の定数（iTunes COM SDK の列挙値）
+        private const int SourceKindIPod = 2;       // ITSourceKindIPod: iPhone もこの種類で見える
+        private const int PlaylistKindUser = 2;     // ITPlaylistKindUser: 普通のプレイリスト（スマートも含む）
+        private const int SpecialKindNone = 0;      // ITUserPlaylistSpecialKindNone: 「ミュージック」などの特別な一覧ではない
+
+        private readonly PlaylistService _playlists;
+
+        public ITunesSyncService(PlaylistService playlists)
+        {
+            _playlists = playlists;
+        }
+
+        /// <summary>反映の実行中か（画面を離れて戻ってきたときに、ボタンの状態を合わせるため）。</summary>
+        public bool IsRunning { get; private set; }
+
+        /// <summary>iTunes が入っているか（COM の名前が登録されているか）。</summary>
+        public static bool IsAvailable => Type.GetTypeFromProgID(AppConfig.ITunesProgId) != null;
+
+        /// <summary>アプリの全プレイリストを iTunes へ反映し、iPhone がつながっていれば同期を始める。</summary>
+        /// <param name="progress">今やっていることの表示（UI スレッドで作った Progress を渡す）。</param>
+        public async Task<ITunesSyncResult> RunAsync(IProgress<string> progress)
+        {
+            IsRunning = true;
+            try
+            {
+                // アプリ側のプレイリストを先に読んでおく（ファイルの読み込みは COM と関係ないので、ここで済ませる）
+                progress.Report(Strings.Get("ITunes_ReadingPlaylists"));
+                var sources = new List<(string Name, List<string> Paths)>();
+                foreach (var info in await _playlists.ListAsync())
+                {
+                    var doc = await _playlists.LoadAsync(info.Path);
+                    sources.Add((info.Name, doc.Entries.Select(e => e.Track.Path).ToList()));
+                }
+
+                return await RunOnStaThreadAsync(() => Apply(sources, progress));
+            }
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// COM の呼び出しを専用の STA スレッドで行う。
+        /// iTunes の COM は STA（シングルスレッド アパートメント）前提で作られているため。UI スレッドで行うと画面が固まるので別スレッドにする。
+        /// </summary>
+        private static Task<T> RunOnStaThreadAsync<T>(Func<T> work)
+        {
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    tcs.SetResult(work());
+                }
+                catch (Exception ex)
+                {
+                    tcs.SetException(ex);
+                }
+            })
+            { IsBackground = true, Name = "itunes-sync" };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            return tcs.Task;
+        }
+
+        private ITunesSyncResult Apply(List<(string Name, List<string> Paths)> sources, IProgress<string> progress)
+        {
+            var result = new ITunesSyncResult();
+            Type type = Type.GetTypeFromProgID(AppConfig.ITunesProgId)
+                        ?? throw new InvalidOperationException(Strings.Get("ITunes_NotInstalled"));
+
+            // iTunes が起動していなければ、ここで起動する（COM の決まり）
+            progress.Report(Strings.Get("ITunes_Connecting"));
+            dynamic app = Activator.CreateInstance(type)!;
+            try
+            {
+                dynamic library = app.LibraryPlaylist;
+
+                // iTunes の全曲を「ファイルの場所 → 曲」で引けるようにする（プレイリストの曲を iTunes の曲に対応づけるため）
+                progress.Report(Strings.Get("ITunes_ReadingLibrary"));
+                var byLocation = new Dictionary<string, dynamic>(StringComparer.OrdinalIgnoreCase);
+                dynamic libraryTracks = library.Tracks;
+                int trackCount = libraryTracks.Count;
+                for (int i = 1; i <= trackCount; i++) // COM のコレクションは 1 から数える
+                {
+                    dynamic track = libraryTracks.Item(i);
+                    string? location = LocationOf(track);
+                    if (!string.IsNullOrEmpty(location))
+                        byLocation.TryAdd(location, track);
+                }
+
+                // 名前 → iTunes の普通のプレイリスト（「ミュージック」などの特別な一覧は除く）
+                var userPlaylists = new Dictionary<string, dynamic>(StringComparer.Ordinal);
+                dynamic playlists = app.LibrarySource.Playlists;
+                int playlistCount = playlists.Count;
+                for (int i = 1; i <= playlistCount; i++)
+                {
+                    dynamic p = playlists.Item(i);
+                    if ((int)p.Kind == PlaylistKindUser && (int)p.SpecialKind == SpecialKindNone)
+                        userPlaylists.TryAdd((string)p.Name, p);
+                }
+
+                var formatFolders = FormatFolders();
+                for (int n = 0; n < sources.Count; n++)
+                {
+                    var (name, paths) = sources[n];
+                    progress.Report(Strings.Format("ITunes_ApplyingFormat", name, n + 1, sources.Count));
+
+                    if (userPlaylists.TryGetValue(name, out dynamic? existing) && (bool)existing!.Smart)
+                    {
+                        result.SmartConflicts.Add(name); // スマートプレイリストは条件で中身が決まるので、手で入れ替えられない
+                        continue;
+                    }
+
+                    var desired = BuildDesiredTracks(paths, library, byLocation, formatFolders, result);
+                    dynamic playlist;
+                    if (existing == null)
+                    {
+                        playlist = app.CreatePlaylist(name);
+                        result.Created++;
+                    }
+                    else
+                    {
+                        playlist = existing;
+                    }
+
+                    result.Playlists++;
+                    if (!ReplaceContents(playlist, desired))
+                        result.Unchanged++;
+                }
+
+                result.DeviceSyncStarted = StartDeviceSync(app, progress);
+                return result;
+            }
+            finally
+            {
+                // iTunes 本体の参照を手放す（手放さないと、iTunes を閉じるときに「スクリプトが使用中」と出ることがある）
+                Marshal.FinalReleaseComObject(app);
+            }
+        }
+
+        /// <summary>
+        /// アプリのプレイリストの曲を、iTunes の曲の並びにする。
+        /// iTunes に無い曲は追加する。同期できない形式（FLAC など）は同じ名前の MP3 に読み替える。どちらも無ければ飛ばす。
+        /// </summary>
+        private static List<dynamic> BuildDesiredTracks(List<string> paths, dynamic library,
+            Dictionary<string, dynamic> byLocation, List<string> formatFolders, ITunesSyncResult result)
+        {
+            var desired = new List<dynamic>();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // 同じ曲を 2 回入れない
+            foreach (string path in paths)
+            {
+                string? target = ResolveForITunes(path, formatFolders);
+                if (target == null)
+                {
+                    result.Skipped.Add(path);
+                    continue;
+                }
+                if (!used.Add(target))
+                    continue;
+
+                if (!byLocation.TryGetValue(target, out dynamic? track))
+                {
+                    track = AddToLibrary(library, target);
+                    if (track == null)
+                    {
+                        result.Skipped.Add(path);
+                        continue;
+                    }
+                    byLocation[target] = track;
+                    result.AddedToLibrary++;
+                }
+                desired.Add(track!);
+            }
+            return desired;
+        }
+
+        /// <summary>
+        /// iTunes のプレイリストの中身を desired にそろえる。同じなら何もしない（iTunes の更新日時や同期を無駄に動かさないため）。
+        /// </summary>
+        /// <returns>書き換えたら true。</returns>
+        private static bool ReplaceContents(dynamic playlist, List<dynamic> desired)
+        {
+            dynamic tracks = playlist.Tracks;
+            int count = tracks.Count;
+            if (count == desired.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < count && same; i++)
+                    same = string.Equals(LocationOf(tracks.Item(i + 1)), LocationOf(desired[i]), StringComparison.OrdinalIgnoreCase);
+                if (same)
+                    return false;
+            }
+
+            // プレイリスト経由で取った曲の Delete は「プレイリストから外す」だけ（ライブラリからは消えない）。
+            // 後ろから外すと、外すたびに番号がずれる心配がない
+            for (int i = count; i >= 1; i--)
+                tracks.Item(i).Delete();
+            foreach (dynamic track in desired)
+                playlist.AddTrack(track);
+            return true;
+        }
+
+        /// <summary>iTunes のライブラリに 1 曲追加して、その曲を返す（追加できなければ null）。</summary>
+        private static dynamic? AddToLibrary(dynamic library, string path)
+        {
+            dynamic? status = library.AddFile(path);
+            if (status == null)
+                return null;
+            // 追加は iTunes の中で非同期に進むので、終わるまで待つ
+            while ((bool)status.InProgress)
+                Thread.Sleep(AppConfig.ITunesAddPollMs);
+            dynamic? added = status.Tracks;
+            // dynamic は null 判定のあとも「null かもしれない」と警告されるので、判定済みであることを ! で伝える
+            if (added == null || (int)added!.Count == 0)
+                return null;
+            return added!.Item(1);
+        }
+
+        /// <summary>iPhone（iTunes から見ると iPod の種類のソース）がつながっていれば、同期を始める。</summary>
+        private static bool StartDeviceSync(dynamic app, IProgress<string> progress)
+        {
+            dynamic sources = app.Sources;
+            int count = sources.Count;
+            bool started = false;
+            for (int i = 1; i <= count; i++)
+            {
+                dynamic source = sources.Item(i);
+                if ((int)source.Kind != SourceKindIPod)
+                    continue;
+                progress.Report(Strings.Get("ITunes_StartingDeviceSync"));
+                source.UpdateIPod(); // 同期の開始だけを頼む（終わるのは iTunes の中。完了は iTunes の画面で確かめる）
+                started = true;
+            }
+            return started;
+        }
+
+        /// <summary>曲のファイルの場所。ファイルでない曲（ストリーミングなど）は場所を持たず例外になるので null にする。</summary>
+        private static string? LocationOf(dynamic track)
+        {
+            try
+            {
+                return (string?)track.Location;
+            }
+            catch (Exception ex) when (ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>同期の基準フォルダ（ミュージック\Music）の直下にある、形式ごとのフォルダ（FLAC・MP3 など）。</summary>
+        private static List<string> FormatFolders()
+        {
+            try
+            {
+                return Directory.Exists(AppConfig.SyncBaseFolder)
+                    ? Directory.EnumerateDirectories(AppConfig.SyncBaseFolder).ToList()
+                    : new List<string>();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new List<string>();
+            }
+        }
+
+        /// <summary>
+        /// iTunes に渡すファイルを決める。同期できる形式ならそのまま。
+        /// FLAC などは同じ名前の MP3 に読み替える: 1) 同じフォルダ、2) 形式ごとのフォルダ違い（Music\FLAC\A\B.flac → Music\MP3\A\B.mp3）。
+        /// どれも無ければ null（その曲は入れない）。
+        /// </summary>
+        private static string? ResolveForITunes(string path, List<string> formatFolders)
+        {
+            string extension = Path.GetExtension(path).ToLowerInvariant();
+            if (AppConfig.ITunesSyncExtensions.Contains(extension))
+                return File.Exists(path) ? path : null;
+
+            string sameFolder = Path.ChangeExtension(path, AppConfig.ITunesPreferredExtension);
+            if (File.Exists(sameFolder))
+                return sameFolder;
+
+            // 基準フォルダからの相対パスの 1 段目が形式のフォルダ。その下（アーティスト\アルバム\曲名）が同じファイルを、ほかの形式のフォルダで探す
+            string relative = Path.GetRelativePath(AppConfig.SyncBaseFolder, sameFolder);
+            if (Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal))
+                return null; // 基準フォルダの外の曲
+            int separator = relative.IndexOf(Path.DirectorySeparatorChar);
+            if (separator <= 0)
+                return null;
+            string tail = relative[(separator + 1)..];
+            foreach (string folder in formatFolders)
+            {
+                string candidate = Path.Combine(folder, tail);
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+            return null;
+        }
+    }
+}

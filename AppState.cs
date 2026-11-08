@@ -9,13 +9,14 @@ namespace MusicPlayer
     public sealed class AppState
     {
         public AppState(Settings settings, LibraryService library, PlaybackService playback, PlaylistService playlists,
-            AndroidSyncService sync)
+            AndroidSyncService sync, ITunesSyncService iTunesSync)
         {
             Settings = settings;
             Library = library;
             Playback = playback;
             Playlists = playlists;
             Sync = sync;
+            ITunesSync = iTunesSync;
         }
 
         public Settings Settings { get; }
@@ -25,5 +26,8 @@ namespace MusicPlayer
 
         /// <summary>Android 版への同期（PC → Android）。</summary>
         public AndroidSyncService Sync { get; }
+
+        /// <summary>iPhone への同期（このアプリのプレイリストを iTunes へ反映し、iTunes に同期させる）。</summary>
+        public ITunesSyncService ITunesSync { get; }
     }
 }
