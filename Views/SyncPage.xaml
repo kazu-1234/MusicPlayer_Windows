@@ -155,15 +155,16 @@
                 <TextBlock x:Name="ITunesStatusText" Margin="0,8,0,0" Style="{StaticResource CaptionTextBlockStyle}"
                            TextWrapping="Wrap" Visibility="Collapsed" />
 
-                <!-- iPhone に入れる曲を取ってくる音源フォルダ（プレイリストの曲は、ここにある MP3 などに読み替える） -->
-                <controls:SettingsExpander x:Uid="Sync_ITunesFolders" Margin="0,8,0,0" IsExpanded="True">
-                    <controls:SettingsExpander.HeaderIcon>
+                <!-- iPhone に入れる曲を取ってくる音源フォルダ（プレイリストの曲は、ここにある MP3 などに読み替える）。今のパスを見せ、変更できる -->
+                <controls:SettingsCard x:Uid="Sync_ITunesFolder" Margin="0,8,0,0">
+                    <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE8B7;" />
-                    </controls:SettingsExpander.HeaderIcon>
-                    <controls:SettingsExpander.ItemsHeader>
-                        <StackPanel x:Name="ITunesFolderPanel" Margin="56,8,16,8" />
-                    </controls:SettingsExpander.ItemsHeader>
-                </controls:SettingsExpander>
+                    </controls:SettingsCard.HeaderIcon>
+                    <controls:SettingsCard.Description>
+                        <TextBlock x:Name="ITunesFolderText" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    </controls:SettingsCard.Description>
+                    <Button x:Name="ITunesFolderChangeButton" x:Uid="Sync_ITunesFolderChange" Click="ITunesFolderChangeButton_Click" />
+                </controls:SettingsCard>
             </StackPanel>
         </Grid>
     </shared:PageScrollHost>

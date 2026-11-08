@@ -348,8 +348,11 @@ namespace MusicPlayer
         /// </summary>
         public static readonly string[] ITunesSyncExtensions = { ".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff" };
 
-        /// <summary>同期できない形式の曲を読み替えるときに探す拡張子（FLAC と並べて MP3 を持っている前提）。</summary>
-        public const string ITunesPreferredExtension = ".mp3";
+        /// <summary>
+        /// iPhone 同期の音源フォルダの既定（ミュージック\Music\MP3）。FLAC フォルダと同じ並びで MP3 を持っている前提。
+        /// 同期画面で変えたら Settings.ITunesSourceFolder に保存される。
+        /// </summary>
+        public static string DefaultITunesSourceFolder => Path.Combine(SyncBaseFolder, "MP3");
 
         /// <summary>iTunes へ曲を追加したとき、取り込み完了を確かめる間隔（ミリ秒）。</summary>
         public const int ITunesAddPollMs = 100;

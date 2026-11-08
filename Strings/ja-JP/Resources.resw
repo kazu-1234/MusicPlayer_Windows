@@ -925,7 +925,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>プレイリストを iTunes へ反映して iPhone を同期</value>
   </data>
   <data name="Sync_ITunes.Description" xml:space="preserve">
-    <value>このアプリのプレイリストで、同じ名前の iTunes のプレイリストの中身を書き換えます（無ければ作ります）。曲は下で選んだ音源フォルダにある MP3 などに読み替えます（FLAC → 同じ名前の MP3）。iPhone がつながっていれば、そのまま同期を始めます。</value>
+    <value>このアプリのプレイリストで、同じ名前の iTunes のプレイリストの中身を書き換えます（無ければ作ります）。曲は下の音源フォルダにある同じ曲（MP3 など）に読み替えます。iPhone がつながっていれば、そのまま同期を始めます。</value>
   </data>
   <data name="Sync_ITunesRun.Text" xml:space="preserve">
     <value>反映して同期</value>
@@ -952,7 +952,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>iTunes に反映しました: プレイリスト {0}（新規 {1}・変更なし {2}）、iTunes に追加した曲 {3}</value>
   </data>
   <data name="ITunes_SkippedFormat" xml:space="preserve">
-    <value>入れられなかった曲 {0}（選んだ音源フォルダに MP3 などが見つからない）: {1}</value>
+    <value>入れられなかった曲 {0}（音源フォルダに同じ曲の MP3 などが見つからない）: {1}</value>
   </data>
   <data name="ITunes_SmartConflictFormat" xml:space="preserve">
     <value>同じ名前のスマートプレイリストが iTunes にあるため、書き換えませんでした: {0}</value>
@@ -969,10 +969,13 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="ITunes_ListSeparator" xml:space="preserve">
     <value>、</value>
   </data>
-  <data name="Sync_ITunesFolders.Header" xml:space="preserve">
-    <value>iPhone に入れる音源フォルダ</value>
+  <data name="Sync_ITunesFolder.Header" xml:space="preserve">
+    <value>音源フォルダ</value>
   </data>
-  <data name="Sync_ITunesFolders.Description" xml:space="preserve">
-    <value>プレイリストの曲は、チェックしたフォルダにある同じ曲（MP3 など）に読み替えます。件数は iPhone に入れられる形式のファイルの数です。</value>
+  <data name="Sync_ITunesFolderChange.Content" xml:space="preserve">
+    <value>変更</value>
+  </data>
+  <data name="Sync_ITunesFolderMissingFormat" xml:space="preserve">
+    <value>{0}（フォルダが見つかりません）</value>
   </data>
 </root>

@@ -5,7 +5,6 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using MusicPlayer.Models;
 
 namespace MusicPlayer.Services
 {
@@ -67,11 +66,9 @@ namespace MusicPlayer.Services
         public static bool IsAvailable => Type.GetTypeFromProgID(AppConfig.ITunesProgId) != null;
 
         /// <summary>アプリの全プレイリストを iTunes へ反映し、iPhone がつながっていれば同期を始める。</summary>
-        /// <param name="catalog">ライブラリの全曲（AndroidSyncService.BuildCatalogAsync。フォルダ単位を持っている）。</param>
-        /// <param name="folders">曲を取ってくる音源フォルダ（フォルダ単位。例: "MP3"）。</param>
+        /// <param name="sourceFolder">曲を取ってくる音源フォルダ（例: ミュージック\Music\MP3）。</param>
         /// <param name="progress">今やっていることの表示（UI スレッドで作った Progress を渡す）。</param>
-        public async Task<ITunesSyncResult> RunAsync(IReadOnlyList<SyncLocalFile> catalog, ISet<string> folders,
-            IProgress<string> progress)
+        public async Task<ITunesSyncResult> RunAsync(string sourceFolder, IProgress<string> progress)
         {
             IsRunning = true;
             try
@@ -81,21 +78,16 @@ namespace MusicPlayer.Services
                 // アプリ側のプレイリストを読み、各曲を「iTunes に渡すファイル」に読み替えておく
                 // （ファイルの読み込みと読み替えは COM と関係ないので、COM のスレッドに入る前に済ませる）
                 progress.Report(Strings.Get("ITunes_ReadingPlaylists"));
-                var resolver = new TargetResolver(catalog, folders);
                 var sources = new List<(string Name, List<string> Paths)>();
                 foreach (var info in await _playlists.ListAsync())
                 {
                     var doc = await _playlists.LoadAsync(info.Path);
-                    var targets = new List<string>();
-                    foreach (var entry in doc.Entries)
-                    {
-                        string? target = resolver.Resolve(entry.Track.Path);
-                        if (target != null)
-                            targets.Add(target);
-                        else
-                            result.Skipped.Add(entry.Track.Path);
-                    }
-                    sources.Add((info.Name, targets));
+                    var paths = doc.Entries.Select(e => e.Track.Path).ToList();
+                    // 存在確認でディスクを読むので、UI を止めないよう別スレッドで行う
+                    var targets = await Task.Run(() => paths.Select(p => (Source: p, Target: ResolveTarget(p, sourceFolder))).ToList());
+                    foreach (var t in targets.Where(t => t.Target == null))
+                        result.Skipped.Add(t.Source);
+                    sources.Add((info.Name, targets.Where(t => t.Target != null).Select(t => t.Target!).ToList()));
                 }
 
                 return await RunOnStaThreadAsync(() => Apply(sources, result, progress));
@@ -107,50 +99,55 @@ namespace MusicPlayer.Services
         }
 
         /// <summary>
-        /// プレイリストの曲を、選んだ音源フォルダの中の「iPhone に同期できる形式」のファイルに読み替える。
-        /// 探す順（Android 同期のプレイリスト変換と同じ考え方）:
-        ///   1. その曲そのもの（選んだフォルダにあり、同期できる形式なら）
-        ///   2. 同じフォルダにある、同じ名前で拡張子だけ違うファイル（A\B.flac → A\B.mp3）
-        ///   3. 形式ごとのフォルダ違いで、その下が同じファイル（FLAC\A\B.flac → MP3\A\B.mp3）
-        /// どれも無ければ null（その曲は入れない）。ライブラリに無い曲も入れない。
+        /// プレイリストの曲を、音源フォルダの中の同じ曲（iPhone に同期できる形式）に読み替える。
+        /// 1. 曲の「形式のフォルダより下」の部分を音源フォルダの下で探す
+        ///    （ミュージック\Music\FLAC\アーティスト\アルバム\曲.flac → 音源フォルダ\アーティスト\アルバム\曲.mp3）。
+        ///    拡張子は AppConfig.ITunesSyncExtensions の順に試す（MP3 が先頭）。
+        /// 2. 見つからなくても、元の曲が同期できる形式（MP3 など）なら元の曲をそのまま使う（音源フォルダの外の MP3 も入れるため）。
+        /// どちらも無ければ null（その曲は入れない）。
         /// </summary>
-        private sealed class TargetResolver
+        private static string? ResolveTarget(string path, string sourceFolder)
         {
-            private readonly Dictionary<string, SyncLocalFile> _byFullPath;
-            private readonly HashSet<SyncLocalFile> _selected;
-            private readonly Dictionary<string, SyncLocalFile> _byStem = new(StringComparer.OrdinalIgnoreCase);
-            private readonly Dictionary<string, SyncLocalFile> _byTail = new(StringComparer.OrdinalIgnoreCase);
-
-            public TargetResolver(IReadOnlyList<SyncLocalFile> catalog, ISet<string> folders)
+            string? tail = TailOf(path, sourceFolder);
+            if (tail != null)
             {
-                _byFullPath = new Dictionary<string, SyncLocalFile>(StringComparer.OrdinalIgnoreCase);
-                foreach (var f in catalog)
-                    _byFullPath.TryAdd(f.FullPath, f);
-
-                // 候補 = 選んだフォルダにあって、iPhone に同期できる形式のファイル。
-                // 読み替え先が複数あるときは「同期できる形式の並び（AppConfig.ITunesSyncExtensions）で先のもの」を優先する（MP3 が先頭）
-                var selected = catalog
-                    .Where(f => folders.Contains(f.FolderKey) && AppConfig.ITunesSyncExtensions.Contains(f.Extension))
-                    .OrderBy(f => Array.IndexOf(AppConfig.ITunesSyncExtensions, f.Extension))
-                    .ToList();
-                _selected = new HashSet<SyncLocalFile>(selected);
-                foreach (var f in selected)
+                foreach (string extension in AppConfig.ITunesSyncExtensions)
                 {
-                    _byStem.TryAdd(AndroidSyncService.StemOf(f.RelativePath), f);
-                    _byTail.TryAdd(AndroidSyncService.TailKeyOf(f), f);
+                    string candidate = Path.Combine(sourceFolder, Path.ChangeExtension(tail, extension));
+                    if (File.Exists(candidate))
+                        return candidate;
                 }
             }
 
-            public string? Resolve(string path)
-            {
-                if (!_byFullPath.TryGetValue(path, out var file))
-                    return null;
-                if (_selected.Contains(file))
-                    return file.FullPath;
-                var target = _byStem.GetValueOrDefault(AndroidSyncService.StemOf(file.RelativePath))
-                             ?? _byTail.GetValueOrDefault(AndroidSyncService.TailKeyOf(file));
-                return target?.FullPath;
-            }
+            bool syncable = AppConfig.ITunesSyncExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+            return syncable && File.Exists(path) ? path : null;
+        }
+
+        /// <summary>
+        /// 曲のパスのうち、音源フォルダの下で探すための部分（アーティスト\アルバム\曲.flac）。
+        /// - 音源フォルダの中の曲なら、音源フォルダからの相対パス
+        /// - 同期の基準フォルダ（ミュージック\Music）の中の曲なら、1 段目（FLAC・MP3 などの形式のフォルダ）を除いた残り
+        /// - それ以外（基準の外のフォルダの曲）は null
+        /// </summary>
+        private static string? TailOf(string path, string sourceFolder)
+        {
+            string? inSource = RelativeInside(sourceFolder, path);
+            if (inSource != null)
+                return inSource;
+
+            string? inBase = RelativeInside(AppConfig.SyncBaseFolder, path);
+            if (inBase == null)
+                return null;
+            int separator = inBase.IndexOf(Path.DirectorySeparatorChar);
+            return separator > 0 ? inBase[(separator + 1)..] : null; // 基準フォルダの直下のファイルは形式のフォルダが無いので対象外
+        }
+
+        /// <summary>path が folder の中にあれば folder からの相対パス、外なら null。</summary>
+        private static string? RelativeInside(string folder, string path)
+        {
+            string relative = Path.GetRelativePath(folder, path);
+            bool outside = Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+            return outside ? null : relative;
         }
 
         /// <summary>

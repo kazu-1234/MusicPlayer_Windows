@@ -132,13 +132,10 @@ namespace MusicPlayer
         // ───────── iPhone 同期（iTunes 経由） ─────────
 
         /// <summary>
-        /// iPhone 同期で曲を取ってくる音源フォルダ（SyncFolders と同じ形: 同期の基準フォルダからの相対パス、区切りは "/"）。
-        /// プレイリストの曲は、このフォルダの中にある同期できる形式のファイルに読み替える。
+        /// iPhone 同期で曲を取ってくる音源フォルダ（フルパス）。空なら AppConfig.DefaultITunesSourceFolder。
+        /// プレイリストの曲は、このフォルダの中にある同じ曲（MP3 など）に読み替える。
         /// </summary>
-        public List<string> ITunesFolders { get; set; } = new();
-
-        /// <summary>iPhone 同期のフォルダを一度でも保存したか（初回は全部を選んだ状態で表示するため）。</summary>
-        public bool ITunesFoldersInitialized { get; set; }
+        public string ITunesSourceFolder { get; set; } = "";
 
         /// <summary>ペアリング済みの Android 端末。</summary>
         public List<SyncDevice> SyncDevices { get; set; } = new();

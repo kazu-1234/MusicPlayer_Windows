@@ -451,16 +451,14 @@ namespace MusicPlayer.Services
             return payload;
         }
 
-        /// <summary>拡張子を除いた相対パス（iPhone 同期の読み替えでも使う）。</summary>
-        internal static string StemOf(string relativePath)
+        private static string StemOf(string relativePath)
         {
             int slash = relativePath.LastIndexOf('/');
             int dot = relativePath.LastIndexOf('.');
             return dot > slash ? relativePath[..dot] : relativePath;
         }
 
-        /// <summary>フォルダ単位（FLAC・MP3 など）より下で、拡張子を除いた部分（形式違いのフォルダで同じ曲を探すため）。</summary>
-        internal static string TailKeyOf(SyncLocalFile file)
+        private static string TailKeyOf(SyncLocalFile file)
         {
             string stem = StemOf(file.RelativePath);
             return file.FolderKey.Length == 0 ? stem : stem[(file.FolderKey.Length + 1)..];
