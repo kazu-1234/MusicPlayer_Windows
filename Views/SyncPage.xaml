@@ -137,7 +137,7 @@
                     </controls:SettingsExpander.ItemsHeader>
                 </controls:SettingsExpander>
 
-                <!-- ───── iPhone（iTunes 経由）: アプリのプレイリストを同じ名前の iTunes のプレイリストへ書き写し、iTunes に iPhone を同期させる ───── -->
+                <!-- ───── iPhone（iTunes 経由）: アプリのプレイリストを同じ名前の iTunes のプレイリストへ書き写す（iPhone の同期は iTunes で行う） ───── -->
                 <TextBlock x:Uid="Sync_SectionITunes" Style="{StaticResource SettingsSectionHeaderStyle}" />
 
                 <controls:SettingsCard x:Uid="Sync_ITunes">

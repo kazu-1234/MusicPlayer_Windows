@@ -922,13 +922,13 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>iPhone (via iTunes)</value>
   </data>
   <data name="Sync_ITunes.Header" xml:space="preserve">
-    <value>Copy playlists to iTunes and sync iPhone</value>
+    <value>Copy playlists to iTunes</value>
   </data>
   <data name="Sync_ITunes.Description" xml:space="preserve">
-    <value>Replaces the contents of iTunes playlists that have the same names as this app's playlists (creates them if missing). Tracks are replaced with the same tracks (MP3, etc.) in the source folder below. If an iPhone is connected, syncing starts right away.</value>
+    <value>Replaces the contents of iTunes playlists that have the same names as this app's playlists (creates them if missing). Tracks are replaced with the same tracks (MP3, etc.) in the source folder below. Sync your iPhone from iTunes.</value>
   </data>
   <data name="Sync_ITunesRun.Text" xml:space="preserve">
-    <value>Copy and sync</value>
+    <value>Copy to iTunes</value>
   </data>
   <data name="ITunes_NotInstalled" xml:space="preserve">
     <value>iTunes was not found. Please install iTunes.</value>
@@ -945,9 +945,6 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="ITunes_ApplyingFormat" xml:space="preserve">
     <value>Updating: {0} ({1} / {2})</value>
   </data>
-  <data name="ITunes_StartingDeviceSync" xml:space="preserve">
-    <value>Starting iPhone sync…</value>
-  </data>
   <data name="ITunes_DoneFormat" xml:space="preserve">
     <value>Updated iTunes: {0} playlists ({1} new, {2} unchanged), {3} tracks added to iTunes</value>
   </data>
@@ -956,12 +953,6 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   </data>
   <data name="ITunes_SmartConflictFormat" xml:space="preserve">
     <value>Skipped because iTunes has a smart playlist with the same name: {0}</value>
-  </data>
-  <data name="ITunes_DeviceSyncStarted" xml:space="preserve">
-    <value>iPhone sync started. You can check its progress in iTunes.</value>
-  </data>
-  <data name="ITunes_NoDevice" xml:space="preserve">
-    <value>No iPhone is connected, so only iTunes was updated.</value>
   </data>
   <data name="ITunes_FailedFormat" xml:space="preserve">
     <value>Failed to update iTunes: {0}</value>

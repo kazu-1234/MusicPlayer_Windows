@@ -121,7 +121,7 @@ namespace MusicPlayer.Views
             }
         }, XamlRoot, "itunes-sync");
 
-        /// <summary>結果のお知らせ文（反映の件数 → 入れられなかった曲 → スマートプレイリストとの重なり → iPhone の同期の有無）。</summary>
+        /// <summary>結果のお知らせ文（反映の件数 → 入れられなかった曲 → 反映できなかったプレイリスト → スマートプレイリストとの重なり）。</summary>
         private static string FormatITunesResult(ITunesSyncResult result)
         {
             var lines = new List<string>
@@ -137,7 +137,6 @@ namespace MusicPlayer.Views
                 lines.Add(Strings.Format("ITunes_FailedPlaylistsFormat", string.Join(Strings.Get("ITunes_ListSeparator"), result.Failed)));
             if (result.SmartConflicts.Count > 0)
                 lines.Add(Strings.Format("ITunes_SmartConflictFormat", string.Join(Strings.Get("ITunes_ListSeparator"), result.SmartConflicts)));
-            lines.Add(Strings.Get(result.DeviceSyncStarted ? "ITunes_DeviceSyncStarted" : "ITunes_NoDevice"));
             return string.Join(Environment.NewLine, lines);
         }
 

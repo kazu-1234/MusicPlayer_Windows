@@ -27,7 +27,7 @@ namespace MusicPlayer
         /// <summary>Android 版への同期（PC → Android）。</summary>
         public AndroidSyncService Sync { get; }
 
-        /// <summary>iPhone への同期（このアプリのプレイリストを iTunes へ反映し、iTunes に同期させる）。</summary>
+        /// <summary>iPhone 用に、このアプリのプレイリストを iTunes へ反映する（同期は iTunes で行う）。</summary>
         public ITunesSyncService ITunesSync { get; }
     }
 }

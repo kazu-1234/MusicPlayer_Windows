@@ -31,13 +31,10 @@ namespace MusicPlayer.Services
 
         /// <summary>iTunes の操作に失敗したプレイリスト（「名前（理由）」の形）。</summary>
         public List<string> Failed { get; } = new();
-
-        /// <summary>iPhone がつながっていて同期を始めたか。</summary>
-        public bool DeviceSyncStarted { get; set; }
     }
 
     /// <summary>
-    /// このアプリのプレイリストを、同じ名前の iTunes のプレイリストへ書き写し、iPhone の同期を始める（PC → iTunes → iPhone）。
+    /// このアプリのプレイリストを、同じ名前の iTunes のプレイリストへ書き写す（iTunes のライブラリを整えるだけ。iPhone の同期は iTunes で行う）。
     ///
     /// しくみ:
     /// - iTunes の COM（AppConfig.ITunesProgId）で操作する。iPhone の「ミュージック」へ曲を入れられるのは Apple のソフトだけなので、
@@ -51,7 +48,6 @@ namespace MusicPlayer.Services
     public sealed class ITunesSyncService
     {
         // iTunes COM の定数（iTunes COM SDK の列挙値）
-        private const int SourceKindIPod = 2;       // ITSourceKindIPod: iPhone もこの種類で見える
         private const int PlaylistKindUser = 2;     // ITPlaylistKindUser: 普通のプレイリスト（スマートも含む）
         private const int SpecialKindNone = 0;      // ITUserPlaylistSpecialKindNone: 「ミュージック」などの特別な一覧ではない
 
@@ -68,7 +64,7 @@ namespace MusicPlayer.Services
         /// <summary>iTunes が入っているか（COM の名前が登録されているか）。</summary>
         public static bool IsAvailable => Type.GetTypeFromProgID(AppConfig.ITunesProgId) != null;
 
-        /// <summary>アプリの全プレイリストを iTunes へ反映し、iPhone がつながっていれば同期を始める。</summary>
+        /// <summary>アプリの全プレイリストを iTunes へ反映する（iPhone の同期は始めない）。</summary>
         /// <param name="sourceFolder">曲を取ってくる音源フォルダ（例: ミュージック\Music\MP3）。</param>
         /// <param name="progress">今やっていることの表示（UI スレッドで作った Progress を渡す）。</param>
         public async Task<ITunesSyncResult> RunAsync(string sourceFolder, IProgress<string> progress)
@@ -215,14 +211,13 @@ namespace MusicPlayer.Services
                     }
                     catch (COMException ex)
                     {
-                        // iTunes 側で同期中などにプレイリストが消えた・変わったときに起きる。
+                        // iTunes 側でプレイリストが消えた・変わったときなどに起きる。
                         // 1 つの失敗で残りを止めないよう、記録して次のプレイリストへ進む
                         result.Failed.Add($"{name}（{ex.Message}）");
                         AppRuntime.AppendLifetimeLog($"itunes-playlist-failed name={name} {ex}");
                     }
                 }
 
-                result.DeviceSyncStarted = StartDeviceSync(app, progress);
                 return result;
             }
             finally
@@ -349,24 +344,6 @@ namespace MusicPlayer.Services
             if (added == null || (int)added!.Count == 0)
                 return null;
             return added!.Item(1);
-        }
-
-        /// <summary>iPhone（iTunes から見ると iPod の種類のソース）がつながっていれば、同期を始める。</summary>
-        private static bool StartDeviceSync(dynamic app, IProgress<string> progress)
-        {
-            dynamic sources = app.Sources;
-            int count = sources.Count;
-            bool started = false;
-            for (int i = 1; i <= count; i++)
-            {
-                dynamic source = sources.Item(i);
-                if ((int)source.Kind != SourceKindIPod)
-                    continue;
-                progress.Report(Strings.Get("ITunes_StartingDeviceSync"));
-                source.UpdateIPod(); // 同期の開始だけを頼む（終わるのは iTunes の中。完了は iTunes の画面で確かめる）
-                started = true;
-            }
-            return started;
         }
 
         /// <summary>曲のファイルの場所。ファイルでない曲（ストリーミングなど）は場所を持たず例外になるので null にする。</summary>
