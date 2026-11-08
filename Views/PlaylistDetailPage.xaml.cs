@@ -276,7 +276,8 @@ namespace MusicPlayer.Views
         private void ShuffleButton_Click(object sender, RoutedEventArgs e) => Play(shuffle: true);
 
         /// <summary>見つからない曲を除いて再生する（再生が途中で止まらないように）。</summary>
-        private void Play(bool shuffle, PlaylistEntry? startFrom = null)
+        /// <param name="shuffle">true / false でシャッフルを切り替える。null なら今のシャッフル設定のまま再生する。</param>
+        private void Play(bool? shuffle, PlaylistEntry? startFrom = null)
         {
             var playable = _entries.Where(x => !x.IsMissing).ToList();
             if (playable.Count == 0)
@@ -289,7 +290,7 @@ namespace MusicPlayer.Views
         private void EntriesList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
             if ((e.OriginalSource as FrameworkElement)?.DataContext is PlaylistEntry { IsMissing: false } entry)
-                Play(shuffle: false, entry);
+                Play(shuffle: null, entry); // ダブルクリックはシャッフル・リピートの設定を変えずに、その曲から再生する
         }
 
         private void AddFilesButton_Click(object sender, RoutedEventArgs e) => SafeAsync.Run(() => AddFilesButton_ClickAsync(sender, e), XamlRoot, "AddFilesButton_Click");
@@ -304,7 +305,9 @@ namespace MusicPlayer.Views
         {
             var targets = paths.Where(LibraryService.IsAudioFile).ToList();
             // ライブラリ外のファイルはタグ読み取りが入るので、UI を止めないよう別スレッドで解決する
-            var tracks = await Task.Run(() => targets.Select(p => _state.Library.GetOrRead(p)).ToList());
+            var read = await Task.Run(() => targets.Select(p => _state.Library.GetOrRead(p)).ToList());
+            // 同じファイルの曲は 1 回だけ。すでに一覧にある曲は黙って飛ばす（追加が 0 件なら元に戻す履歴も積まない）
+            var tracks = PlaylistService.ExcludeExisting(_entries, read);
             if (tracks.Count > 0)
                 _undo.Push(_entries);
             foreach (var t in tracks)

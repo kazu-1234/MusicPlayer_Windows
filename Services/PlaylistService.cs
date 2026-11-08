@@ -348,9 +348,47 @@ namespace MusicPlayer.Services
         public async Task AppendAsync(string path, IEnumerable<Track> tracks)
         {
             var doc = await LoadAsync(path);
-            foreach (var t in tracks)
+            // 同じファイルの曲は 1 つのプレイリストに 1 回だけ。すでに入っている曲は黙って飛ばす
+            var toAdd = ExcludeExisting(doc.Entries, tracks);
+            if (toAdd.Count == 0)
+                return; // 増える曲が無いのに保存すると、ファイルの更新とバックアップが無駄に増えるので何もしない
+            foreach (var t in toAdd)
                 doc.Entries.Add(NewEntry(t));
             await SaveAsync(doc);
+        }
+
+        /// <summary>
+        /// 追加しようとしている曲から、プレイリストにすでに入っている曲（同じファイル）を除いて返す。
+        /// 追加する曲どうしの重複（同じ曲を 2 回選んだときなど）も 1 つにまとめる。順番は渡された順のまま。
+        /// </summary>
+        public static List<Track> ExcludeExisting(IEnumerable<PlaylistEntry> existing, IEnumerable<Track> tracks)
+        {
+            // Windows のパスは大文字小文字を区別しないので、OrdinalIgnoreCase で「同じファイル」とみなす
+            var seen = new HashSet<string>(existing.Select(e => PathKey(e.Track.Path)), StringComparer.OrdinalIgnoreCase);
+            var result = new List<Track>();
+            foreach (var t in tracks)
+            {
+                // HashSet.Add は、まだ無かったときだけ true を返す（＝初めて出てきた曲だけ残る）
+                if (seen.Add(PathKey(t.Path)))
+                    result.Add(t);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 比べるためのパス。「C:\a\..\b.mp3」と「C:\b.mp3」のような書き方の違いをそろえるため、フルパスに直す。
+        /// 直せない文字を含むパスは、そのまま使う（比べられれば十分なので例外にしない）。
+        /// </summary>
+        private static string PathKey(string path)
+        {
+            try
+            {
+                return Path.GetFullPath(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return path;
+            }
         }
 
         /// <summary>新しく追加する曲のエントリ。パスは既存ファイルに合わせて絶対パスで書く。</summary>
