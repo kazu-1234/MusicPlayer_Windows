@@ -172,6 +172,14 @@ namespace MusicPlayer.Services
                 };
             }
 
+            // MP3 のアート（APIC）を Mp3tag と同じ形にする。TagLib は文字コードを UTF-16 にして、空の説明を
+            // BOM 付き（FF FE 00 00）で書くが、Mp3tag は Latin-1（文字コードの印 00）で説明は 00 の 1 バイトだけ
+            if (file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3Picture)
+            {
+                foreach (var frame in id3Picture.GetFrames<TagLib.Id3v2.AttachmentFrame>())
+                    frame.TextEncoding = TagLib.StringType.Latin1;
+            }
+
             // TagLib は ID3v2 のトラック番号を「02」のように 0 を付けて書くので、FLAC と同じ「2」に書き直す
             if (t.TrackNumber > 0 && file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3Track)
                 id3Track.SetTextFrame("TRCK", t.TrackNumber.ToString());
