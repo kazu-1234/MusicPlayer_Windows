@@ -128,8 +128,13 @@ namespace MusicPlayer.Services
         /// 1 トラックを WAV に書き出す。読み取りに失敗した部分は再試行し、それでもダメなら無音で埋める。
         /// </summary>
         /// <returns>読めずに無音で埋めたセクタ数（0 なら完全に読めた）。</returns>
-        public static Task<int> RipTrackToWavAsync(CdDisc disc, int index, string wavPath, IProgress<double>? progress, CancellationToken token) =>
-            Task.Run(() =>
+        /// <exception cref="OperationCanceledException">キャンセルされたとき。</exception>
+        public static async Task<int> RipTrackToWavAsync(CdDisc disc, int index, string wavPath, IProgress<double>? progress, CancellationToken token)
+        {
+            // キャンセルは Task.Run の中では例外にせず、null を返して抜ける。中で投げると、Visual Studio のデバッガーが
+            // 「ユーザー コードで処理されていない例外」として毎回止まるため（呼び出し側では受け止めているので本当は問題ない）。
+            // 例外は、抜けたあとにこの async メソッドの中で投げ直す
+            int? result = await Task.Run(() =>
             {
                 int start = disc.AudioTracks[index].StartLba;
                 int end = disc.TrackEndLba[index];
@@ -143,7 +148,8 @@ namespace MusicPlayer.Services
                 var buffer = new byte[AppConfig.CdSectorsPerRead * CdRomIoctl.RawSectorSize];
                 for (int lba = start; lba < end;)
                 {
-                    token.ThrowIfCancellationRequested();
+                    if (token.IsCancellationRequested)
+                        return (int?)null;
                     int count = Math.Min(AppConfig.CdSectorsPerRead, end - lba);
 
                     if (ReadWithRetry(cd, lba, count, buffer))
@@ -171,6 +177,11 @@ namespace MusicPlayer.Services
 
                 return failedSectors;
             }, token);
+
+            if (result is not int failed)
+                throw new OperationCanceledException(token);
+            return failed;
+        }
 
         public static void Eject(char drive)
         {

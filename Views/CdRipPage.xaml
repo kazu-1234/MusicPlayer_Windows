@@ -192,8 +192,8 @@
                                 <ColumnDefinition Width="2*" />
                                 <ColumnDefinition Width="48" />
                                 <ColumnDefinition Width="100" />
-                                <!-- 状態の文字は出ているときだけ幅を取る（固定幅だと、取り込み前はバーの右が空いて見えたため）。
-                                     出ているときの幅は全行で同じ（RipTrackItem.StatusWidth。文字の長さで行ごとにずれないように） -->
+                                <!-- 状態の文字の欄。取り込み前から全行で同じ固定幅を取る（RipTrackItem.StatusWidth）。
+                                     文字の有無・長さで幅が変わると、曲名の欄や進捗バーの位置が動くため -->
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" />
@@ -203,7 +203,7 @@
                             <TextBlock Grid.Column="4" Text="{x:Bind LengthText}" Style="{StaticResource ListSecondaryTextStyle}" />
                             <!-- 進捗バーは行の高さの真ん中に置き、状態の文字はその右に並べる（縦に積むとバーが上にずれるため） -->
                             <ProgressBar Grid.Column="5" VerticalAlignment="Center" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
-                            <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}" Width="{x:Bind StatusWidth, Mode=OneWay}"
+                            <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}" Width="{x:Bind StatusWidth}"
                                        Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </DataTemplate>

@@ -258,7 +258,7 @@ namespace MusicPlayer
         public const double RipLeftPaneWidth = 520;
 
         /// <summary>
-        /// CD 取り込みの曲一覧の、状態の文字（待機中・読み取り中… など）の幅（DIP）。全行で同じ幅にして列がずれないようにする。
+        /// CD 取り込みの曲一覧の、状態の文字（待機中・読み取り中… など）の幅（DIP）。取り込み前からいつも全行で同じ幅を取り、曲名の欄や進捗バーの位置が動かないようにする。
         /// 「完了（読み取りエラー N セクタ）」が入る長さ。これより長い文字（失敗の理由など）は … で切る。
         /// </summary>
         public const double RipStatusWidth = 160;

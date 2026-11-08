@@ -54,14 +54,15 @@ namespace MusicPlayer.Views
         public string Status
         {
             get => _status;
-            set { _status = value; Notify(nameof(Status)); Notify(nameof(StatusWidth)); }
+            set { _status = value; Notify(nameof(Status)); }
         }
 
         /// <summary>
-        /// 状態の文字の幅。文字があるときは全行で同じ固定幅にする（行ごとに文字の長さで幅が変わると、
-        /// 「読み取り中…」の行だけ進捗バーや再生時間が左へずれるため）。取り込み前（文字なし）は 0 にしてバーを右端まで伸ばす。
+        /// 状態の文字の欄の幅。取り込み前（文字なし）も含めて、いつも全行で同じ固定幅にする
+        /// （文字の有無や長さで幅が変わると、曲名の欄・進捗バー・再生時間の位置が動いてしまうため）。
+        /// XAML からは AppConfig を直接参照できないので、ここを通して渡す。
         /// </summary>
-        public double StatusWidth => _status.Length > 0 ? AppConfig.RipStatusWidth : 0;
+        public double StatusWidth => AppConfig.RipStatusWidth;
 
         public event PropertyChangedEventHandler? PropertyChanged;
         private void Notify(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
