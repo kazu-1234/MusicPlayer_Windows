@@ -186,21 +186,8 @@ namespace MusicPlayer.Services
             dynamic app = Activator.CreateInstance(type)!;
             try
             {
-                // iTunes の全曲を「ファイルの場所 → 永続 ID」で引けるようにする（プレイリストの曲を iTunes の曲に対応づけるため）。
-                // COM の曲の参照そのものは持たない: iTunes の中で曲やプレイリストが作り直されると古い参照は
-                // 「deleted」で使えなくなる（iCloud ミュージックライブラリがオンだと書き換えの途中でも起きる）。
-                // 永続 ID なら作り直されても変わらないので、使う直前に ID から取り直す
                 progress.Report(Strings.Get("ITunes_ReadingLibrary"));
-                var byLocation = new Dictionary<string, PersistentId>(StringComparer.OrdinalIgnoreCase);
-                dynamic libraryTracks = app.LibraryPlaylist.Tracks;
-                int trackCount = libraryTracks.Count;
-                for (int i = 1; i <= trackCount; i++) // COM のコレクションは 1 から数える
-                {
-                    dynamic track = libraryTracks.Item(i);
-                    string? location = LocationOf(track);
-                    if (!string.IsNullOrEmpty(location))
-                        byLocation.TryAdd(location, PersistentId.Of(app, track));
-                }
+                var library = new LibraryIndex(app);
 
                 for (int n = 0; n < sources.Count; n++)
                 {
@@ -208,7 +195,7 @@ namespace MusicPlayer.Services
                     progress.Report(Strings.Format("ITunes_ApplyingFormat", name, n + 1, sources.Count));
                     try
                     {
-                        ApplyPlaylist(app, name, paths, byLocation, result);
+                        ApplyPlaylist(app, name, paths, library, result);
                     }
                     catch (Exception ex) when (ex is COMException or InvalidOperationException)
                     {
@@ -235,52 +222,141 @@ namespace MusicPlayer.Services
         }
 
         /// <summary>
-        /// iTunes の操作を、失敗したら少し待って最初からやり直す。
-        /// iTunes の中で曲やプレイリストが作り直されると、それまでの参照が「deleted」になるので、
-        /// action の中で毎回 ID や名前から取り直してから操作する。
+        /// iTunes の全曲の「ファイルの場所 → ライブラリ内の番号」。プレイリストの曲を iTunes の曲に対応づけるのに使う。
+        /// 最初に読むのは場所だけにして、永続 ID は実際にプレイリストに入れる曲の分だけ後から取る
+        /// （全曲の ID を取ると 2950 曲で 2 秒以上かかるため）。
+        /// COM の曲の参照そのものは持たない: iTunes の中で曲やプレイリストが作り直されると古い参照は
+        /// 「deleted」で使えなくなる（iCloud ミュージックライブラリがオンだと書き換えの途中でも起きる）。永続 ID は変わらない。
         /// </summary>
-        private static void WithRetry(Action action)
+        private sealed class LibraryIndex
         {
-            for (int attempt = 0; ; attempt++)
+            private readonly dynamic _app;
+            private Dictionary<string, int> _indexByLocation = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, PersistentId> _idByLocation = new(StringComparer.OrdinalIgnoreCase);
+
+            public LibraryIndex(dynamic app)
             {
-                try
+                _app = app;
+                Scan();
+            }
+
+            private void Scan()
+            {
+                var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                dynamic tracks = _app.LibraryPlaylist.Tracks;
+                int count = tracks.Count;
+                for (int i = 1; i <= count; i++) // COM のコレクションは 1 から数える
                 {
-                    action();
-                    return;
+                    string? location = LocationOf(tracks.Item(i));
+                    if (!string.IsNullOrEmpty(location))
+                        map.TryAdd(location, i);
                 }
-                catch (COMException) when (attempt < AppConfig.ITunesRetryCount)
+                _indexByLocation = map;
+            }
+
+            /// <summary>その場所の曲の永続 ID。iTunes に無ければ false。</summary>
+            public bool TryGetId(string location, out PersistentId id)
+            {
+                if (_idByLocation.TryGetValue(location, out id))
+                    return true;
+                // 番号で取り出し、場所が合っているか確かめてから ID を取る。
+                // 合わなければ（読んだあとに iTunes 側で並びが変わった）、1 回だけ全曲を読み直す
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    Thread.Sleep(AppConfig.ITunesRetryDelayMs);
+                    if (_indexByLocation.TryGetValue(location, out int index))
+                    {
+                        try
+                        {
+                            dynamic track = _app.LibraryPlaylist.Tracks.Item(index);
+                            if (string.Equals(LocationOf(track), location, StringComparison.OrdinalIgnoreCase))
+                            {
+                                id = PersistentId.Of(_app, track);
+                                _idByLocation[location] = id;
+                                return true;
+                            }
+                        }
+                        catch (COMException)
+                        {
+                            // 取り出した曲がもう使えない（iTunes の中で作り直された）。下で読み直す
+                        }
+                    }
+                    else if (pass == 0)
+                    {
+                        return false; // 読んだときに無かった曲（呼び出し側で追加する）
+                    }
+                    if (pass == 0)
+                        Scan();
+                }
+                return false;
+            }
+
+            /// <summary>追加した曲を覚える（同じ曲がほかのプレイリストにも出てきたとき、二重に追加しないため）。</summary>
+            public void Remember(string location, PersistentId id) => _idByLocation[location] = id;
+        }
+
+        /// <summary>
+        /// プレイリストの参照を使い回し、操作に失敗したときだけ名前で探し直す（毎回探すと 1 回約 15 ミリ秒かかって遅いため）。
+        /// </summary>
+        private sealed class PlaylistHandle
+        {
+            private readonly dynamic _app;
+            private readonly string _name;
+            private dynamic? _playlist;
+
+            public PlaylistHandle(dynamic app, string name)
+            {
+                _app = app;
+                _name = name;
+            }
+
+            /// <summary>今のプレイリスト（覚えていなければ名前で探す。見つからなければ例外にして、やり直させる）。</summary>
+            public dynamic Get() =>
+                _playlist ??= FindUserPlaylist(_app, _name) ?? throw new COMException(Strings.Format("ITunes_PlaylistNotFoundFormat", _name));
+
+            /// <summary>
+            /// 操作を行い、失敗したら覚えている参照を捨てて少し待ち、探し直してやり直す。
+            /// iTunes の中でプレイリストが作り直されると、それまでの参照が「deleted」になるため。
+            /// </summary>
+            public void Run(Action<dynamic> action)
+            {
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        action(Get());
+                        return;
+                    }
+                    catch (COMException) when (attempt < AppConfig.ITunesRetryCount)
+                    {
+                        _playlist = null;
+                        Thread.Sleep(AppConfig.ITunesRetryDelayMs);
+                    }
                 }
             }
         }
 
         /// <summary>1 つのプレイリストを反映する。</summary>
-        private static void ApplyPlaylist(dynamic app, string name, List<string> paths,
-            Dictionary<string, PersistentId> byLocation, ITunesSyncResult result)
+        private static void ApplyPlaylist(dynamic app, string name, List<string> paths, LibraryIndex library, ITunesSyncResult result)
         {
-            var desired = BuildDesiredTracks(app, paths, byLocation, result);
+            var desired = BuildDesiredTracks(app, paths, library, result);
 
-            bool isSmart = false, exists = false;
-            WithRetry(() =>
+            if (FindUserPlaylist(app, name) == null)
             {
-                dynamic? found = FindUserPlaylist(app, name);
-                exists = found != null;
-                isSmart = exists && (bool)found!.Smart;
-            });
+                app.CreatePlaylist(name);
+                result.Created++;
+            }
+
+            var handle = new PlaylistHandle(app, name);
+            bool isSmart = false;
+            handle.Run(playlist => isSmart = (bool)playlist.Smart);
             if (isSmart)
             {
                 result.SmartConflicts.Add(name); // スマートプレイリストは条件で中身が決まるので、手で入れ替えられない
                 return;
             }
-            if (!exists)
-            {
-                WithRetry(() => app.CreatePlaylist(name));
-                result.Created++;
-            }
 
             result.Playlists++;
-            if (!ReplaceContents(app, name, desired))
+            if (!ReplaceContents(app, handle, desired))
                 result.Unchanged++;
         }
 
@@ -305,15 +381,11 @@ namespace MusicPlayer.Services
             return null;
         }
 
-        /// <summary>今のプレイリストを名前で取り直す。見つからなければ例外（WithRetry でやり直させる）。</summary>
-        private static dynamic RequirePlaylist(dynamic app, string name) =>
-            FindUserPlaylist(app, name) ?? throw new COMException(Strings.Format("ITunes_PlaylistNotFoundFormat", name));
-
         /// <summary>
         /// 読み替え済みのファイルの並びを、iTunes の曲の永続 ID の並びにする。iTunes に無い曲は追加する（追加できなければ飛ばす）。
         /// </summary>
-        private static List<PersistentId> BuildDesiredTracks(dynamic app, List<string> paths,
-            Dictionary<string, PersistentId> byLocation, ITunesSyncResult result)
+        private static List<PersistentId> BuildDesiredTracks(dynamic app, List<string> paths, LibraryIndex library,
+            ITunesSyncResult result)
         {
             var desired = new List<PersistentId>();
             // 同じ曲を 2 回入れない（FLAC と MP3 の両方が同じ MP3 に読み替わった場合など）
@@ -323,7 +395,7 @@ namespace MusicPlayer.Services
                 if (!used.Add(target))
                     continue;
 
-                if (!byLocation.TryGetValue(target, out var id))
+                if (!library.TryGetId(target, out var id))
                 {
                     PersistentId? added = AddToLibrary(app, target);
                     if (added == null)
@@ -332,7 +404,7 @@ namespace MusicPlayer.Services
                         continue;
                     }
                     id = added.Value;
-                    byLocation[target] = id;
+                    library.Remember(target, id);
                     result.AddedToLibrary++;
                 }
                 desired.Add(id);
@@ -341,52 +413,64 @@ namespace MusicPlayer.Services
         }
 
         /// <summary>
-        /// iTunes のプレイリストの中身を desired にそろえる。同じなら何もしない（iTunes の更新日時や同期を無駄に動かさないため）。
-        /// 外す・入れるは 1 曲ずつ、毎回プレイリストを名前で取り直して行う。途中で参照が使えなくなっても、
-        /// 「今の曲数」から続きをやり直せる形にしてある（全部外す → 先頭から足りない分を入れる）。
+        /// iTunes のプレイリストの中身を desired にそろえる。
+        /// 先頭から同じ並びの部分はそのまま残し、違い始めた所から後ろだけを外して入れ直す
+        /// （末尾に曲を足しただけなら、足した分だけで済む。全部同じなら何もしない）。
+        /// 外す・入れるは 1 曲ずつで、失敗しても「今の曲数」から続きをやり直せる形にしてある。
         /// </summary>
         /// <returns>書き換えたら true。</returns>
-        private static bool ReplaceContents(dynamic app, string name, List<PersistentId> desired)
+        private static bool ReplaceContents(dynamic app, PlaylistHandle handle, List<PersistentId> desired)
         {
-            bool same = false;
-            WithRetry(() =>
+            // 先頭から何曲目まで同じか数える
+            int keep = 0;
+            int count = 0;
+            handle.Run(playlist =>
             {
-                dynamic tracks = RequirePlaylist(app, name).Tracks;
-                int count = tracks.Count;
-                same = count == desired.Count;
-                for (int i = 0; i < count && same; i++)
-                    same = PersistentId.Of(app, tracks.Item(i + 1)) == desired[i];
+                dynamic tracks = playlist.Tracks;
+                count = tracks.Count;
+                keep = 0;
+                while (keep < count && keep < desired.Count && PersistentId.Of(app, tracks.Item(keep + 1)) == desired[keep])
+                    keep++;
             });
-            if (same)
+            if (keep == count && keep == desired.Count)
                 return false;
 
-            // 全部外す。プレイリスト経由で取った曲の Delete は「プレイリストから外す」だけ（ライブラリからは消えない）。
+            // 違い始めた所から後ろを外す。プレイリスト経由で取った曲の Delete は「プレイリストから外す」だけ（ライブラリからは消えない）。
             // 後ろから 1 曲ずつ外すので、やり直しても残りの曲数から続けられる
-            bool empty = false;
-            while (!empty)
+            bool done = false;
+            while (!done)
             {
-                WithRetry(() =>
+                handle.Run(playlist =>
                 {
-                    dynamic tracks = RequirePlaylist(app, name).Tracks;
-                    int count = tracks.Count;
-                    if (count == 0)
-                        empty = true;
+                    dynamic tracks = playlist.Tracks;
+                    int now = tracks.Count;
+                    if (now <= keep)
+                        done = true;
                     else
-                        tracks.Item(count).Delete();
+                        tracks.Item(now).Delete();
                 });
             }
 
-            // 先頭から入れる。曲はライブラリから永続 ID で取り直す。
+            // 足りない分を順に入れる。曲はライブラリから永続 ID で取り直す。
             // やり直しのときに 2 回入れないよう、入れる前に「今の曲数 = 次に入れる位置」を確かめる
-            for (int k = 0; k < desired.Count; k++)
+            dynamic libraryTracks = app.LibraryPlaylist.Tracks;
+            for (int k = keep; k < desired.Count; k++)
             {
                 int index = k;
-                WithRetry(() =>
+                handle.Run(playlist =>
                 {
-                    dynamic playlist = RequirePlaylist(app, name);
                     if ((int)playlist.Tracks.Count > index)
                         return; // 前回の試みで入っていた
-                    dynamic track = app.LibraryPlaylist.Tracks.ItemByPersistentID(desired[index].High, desired[index].Low);
+                    dynamic track;
+                    try
+                    {
+                        track = libraryTracks.ItemByPersistentID(desired[index].High, desired[index].Low);
+                    }
+                    catch (COMException)
+                    {
+                        libraryTracks = app.LibraryPlaylist.Tracks; // ライブラリ側の参照も古くなっていたら取り直す
+                        throw;
+                    }
                     playlist.AddTrack(track);
                 });
             }
