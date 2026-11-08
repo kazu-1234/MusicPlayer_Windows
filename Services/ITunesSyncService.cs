@@ -29,6 +29,9 @@ namespace MusicPlayer.Services
         /// <summary>同じ名前のスマートプレイリストが iTunes にあったため、書き換えなかったプレイリスト名。</summary>
         public List<string> SmartConflicts { get; } = new();
 
+        /// <summary>iTunes の操作に失敗したプレイリスト（「名前（理由）」の形）。</summary>
+        public List<string> Failed { get; } = new();
+
         /// <summary>iPhone がつながっていて同期を始めたか。</summary>
         public bool DeviceSyncStarted { get; set; }
     }
@@ -202,43 +205,21 @@ namespace MusicPlayer.Services
                         byLocation.TryAdd(location, track);
                 }
 
-                // 名前 → iTunes の普通のプレイリスト（「ミュージック」などの特別な一覧は除く）
-                var userPlaylists = new Dictionary<string, dynamic>(StringComparer.Ordinal);
-                dynamic playlists = app.LibrarySource.Playlists;
-                int playlistCount = playlists.Count;
-                for (int i = 1; i <= playlistCount; i++)
-                {
-                    dynamic p = playlists.Item(i);
-                    if ((int)p.Kind == PlaylistKindUser && (int)p.SpecialKind == SpecialKindNone)
-                        userPlaylists.TryAdd((string)p.Name, p);
-                }
-
                 for (int n = 0; n < sources.Count; n++)
                 {
                     var (name, paths) = sources[n];
                     progress.Report(Strings.Format("ITunes_ApplyingFormat", name, n + 1, sources.Count));
-
-                    if (userPlaylists.TryGetValue(name, out dynamic? existing) && (bool)existing!.Smart)
+                    try
                     {
-                        result.SmartConflicts.Add(name); // スマートプレイリストは条件で中身が決まるので、手で入れ替えられない
-                        continue;
+                        ApplyPlaylist(app, library, name, paths, byLocation, result);
                     }
-
-                    var desired = BuildDesiredTracks(paths, library, byLocation, result);
-                    dynamic playlist;
-                    if (existing == null)
+                    catch (COMException ex)
                     {
-                        playlist = app.CreatePlaylist(name);
-                        result.Created++;
+                        // iTunes 側で同期中などにプレイリストが消えた・変わったときに起きる。
+                        // 1 つの失敗で残りを止めないよう、記録して次のプレイリストへ進む
+                        result.Failed.Add($"{name}（{ex.Message}）");
+                        AppRuntime.AppendLifetimeLog($"itunes-playlist-failed name={name} {ex}");
                     }
-                    else
-                    {
-                        playlist = existing;
-                    }
-
-                    result.Playlists++;
-                    if (!ReplaceContents(playlist, desired))
-                        result.Unchanged++;
                 }
 
                 result.DeviceSyncStarted = StartDeviceSync(app, progress);
@@ -249,6 +230,53 @@ namespace MusicPlayer.Services
                 // iTunes 本体の参照を手放す（手放さないと、iTunes を閉じるときに「スクリプトが使用中」と出ることがある）
                 Marshal.FinalReleaseComObject(app);
             }
+        }
+
+        /// <summary>
+        /// 1 つのプレイリストを反映する。iTunes のプレイリストは、書き換える直前に名前で探し直す
+        /// （前もって集めた参照を使い回すと、その間に iTunes の同期などで消えたプレイリストを触って失敗するため）。
+        /// </summary>
+        private static void ApplyPlaylist(dynamic app, dynamic library, string name, List<string> paths,
+            Dictionary<string, dynamic> byLocation, ITunesSyncResult result)
+        {
+            var desired = BuildDesiredTracks(paths, library, byLocation, result);
+
+            dynamic? playlist = FindUserPlaylist(app, name);
+            if (playlist != null && (bool)playlist!.Smart)
+            {
+                result.SmartConflicts.Add(name); // スマートプレイリストは条件で中身が決まるので、手で入れ替えられない
+                return;
+            }
+            if (playlist == null)
+            {
+                playlist = app.CreatePlaylist(name);
+                result.Created++;
+            }
+
+            result.Playlists++;
+            if (!ReplaceContents(playlist!, desired))
+                result.Unchanged++;
+        }
+
+        /// <summary>名前が同じ iTunes の普通のプレイリスト（「ミュージック」などの特別な一覧は除く）。無ければ null。</summary>
+        private static dynamic? FindUserPlaylist(dynamic app, string name)
+        {
+            dynamic playlists = app.LibrarySource.Playlists;
+            int count = playlists.Count;
+            for (int i = 1; i <= count; i++)
+            {
+                try
+                {
+                    dynamic p = playlists.Item(i);
+                    if ((int)p.Kind == PlaylistKindUser && (int)p.SpecialKind == SpecialKindNone && (string)p.Name == name)
+                        return p;
+                }
+                catch (COMException)
+                {
+                    // 一覧を読んでいる間に消えたプレイリストは飛ばす
+                }
+            }
+            return null;
         }
 
         /// <summary>

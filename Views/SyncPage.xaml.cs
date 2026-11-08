@@ -112,7 +112,8 @@ namespace MusicPlayer.Views
             {
                 // iTunes が応答しない・途中で閉じられたなど。画面に理由を出して、もう一度押せるようにする
                 ShowITunesStatus(Strings.Format("ITunes_FailedFormat", ex.Message));
-                AppRuntime.AppendLifetimeLog($"itunes-sync-failed {ex.GetType().Name}: {ex.Message}");
+                // どの呼び出しで失敗したか後から追えるよう、スタックトレースごと残す
+                AppRuntime.AppendLifetimeLog($"itunes-sync-failed {ex}");
             }
             finally
             {
@@ -132,6 +133,8 @@ namespace MusicPlayer.Views
                 var names = result.Skipped.Take(AppConfig.ITunesSkippedPreviewCount).Select(System.IO.Path.GetFileName);
                 lines.Add(Strings.Format("ITunes_SkippedFormat", result.Skipped.Count, string.Join(Strings.Get("ITunes_ListSeparator"), names)));
             }
+            if (result.Failed.Count > 0)
+                lines.Add(Strings.Format("ITunes_FailedPlaylistsFormat", string.Join(Strings.Get("ITunes_ListSeparator"), result.Failed)));
             if (result.SmartConflicts.Count > 0)
                 lines.Add(Strings.Format("ITunes_SmartConflictFormat", string.Join(Strings.Get("ITunes_ListSeparator"), result.SmartConflicts)));
             lines.Add(Strings.Get(result.DeviceSyncStarted ? "ITunes_DeviceSyncStarted" : "ITunes_NoDevice"));

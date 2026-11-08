@@ -978,4 +978,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Sync_ITunesFolderMissingFormat" xml:space="preserve">
     <value>{0} (folder not found)</value>
   </data>
+  <data name="ITunes_FailedPlaylistsFormat" xml:space="preserve">
+    <value>Playlists that could not be updated in iTunes: {0}</value>
+  </data>
 </root>
