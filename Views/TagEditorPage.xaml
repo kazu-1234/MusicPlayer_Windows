@@ -120,16 +120,15 @@
                             <TextBox x:Name="DiscCountBox" x:Uid="Rip_DiscCount" Grid.Column="3" InputScope="Number" />
                         </Grid>
                         <!-- 読み（並べ替え用）。ファイルには書かず、アプリのデータとして持つ（ReadingOverrides）。
-                             難読の曲名（例: 我逢人 → がほうじん）を、漢字を混ぜる設定で正しい位置に並べるため -->
+                             難読の名前（例: 我逢人 → がほうじん）を、漢字を混ぜる設定で正しい位置に並べるため。
+                             曲名の読みは曲ごとに違うので、ここではなく右の行の右クリック（読みを変更）で入れる -->
                         <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="TitleSortBox" x:Uid="Tag_TitleSort" />
-                            <TextBox x:Name="ArtistSortBox" x:Uid="Tag_ArtistSort" Grid.Column="1" />
-                            <TextBox x:Name="AlbumSortBox" x:Uid="Tag_AlbumSort" Grid.Column="2" />
+                            <TextBox x:Name="ArtistSortBox" x:Uid="Tag_ArtistSort" />
+                            <TextBox x:Name="AlbumSortBox" x:Uid="Tag_AlbumSort" Grid.Column="1" />
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -165,7 +164,18 @@
                       BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="8">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:TagFileItem">
-                        <Grid ColumnSpacing="12" Padding="0,4">
+                        <!-- 背景を透明にして、行の空いた所でも右クリックを受ける -->
+                        <Grid ColumnSpacing="12" Padding="0,4" Background="Transparent">
+                            <!-- 右クリック: 曲名の読みを変更（めったに使わないので、欄は出さずにメニューから開く） -->
+                            <Grid.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem x:Uid="Tag_EditTitleReading" Tag="{x:Bind}" Click="EditTitleReading_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8D2;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="32" />
                                 <ColumnDefinition Width="56" />

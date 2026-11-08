@@ -117,7 +117,8 @@ namespace MusicPlayer.Views
 
         private readonly List<Field> _fields;
         private readonly Field _album, _albumArtist, _year, _genre, _disc, _discCount;
-        private readonly Field _titleSort, _artistSort, _albumSort;
+        // 読み（並べ替え用）。曲名の読みは曲ごとに違うので左の欄には置かず、行の右クリックで変える（EditTitleReading_Click）
+        private readonly Field _artistSort, _albumSort;
 
         /// <summary>アートをどうするか。Keep = 曲ごとに今のアートのまま / Replace = _newCover に替える / Remove = 消す。</summary>
         private enum CoverChange { Keep, Replace, Remove }
@@ -154,7 +155,6 @@ namespace MusicPlayer.Views
                 (_disc = new Field(DiscBox, i => Num(i.DiscNumber))),
                 (_discCount = new Field(DiscCountBox, i => Num(i.DiscCount))),
                 // 読み（並べ替え用）。ほかの欄と同じく、曲ごとに違えば「(複数の値)」になる
-                (_titleSort = new Field(TitleSortBox, i => i.Tags?.TitleSort ?? "")),
                 (_artistSort = new Field(ArtistSortBox, i => i.Tags?.ArtistSort ?? "")),
                 (_albumSort = new Field(AlbumSortBox, i => i.Tags?.AlbumSort ?? ""))
             };
@@ -209,7 +209,74 @@ namespace MusicPlayer.Views
                 item.Title = track.Title;
                 item.Artist = track.Artist;
             }
-            await RefreshFormAsync(force: false);
+            SortFiles();
+            await RefreshFormAsync(force: false);        }
+
+        /// <summary>
+        /// 行を フォルダ → ディスク番号 → トラック番号 → ファイル名 の順に並べ替える（番号の無い曲はそのフォルダの最後）。
+        /// 読み込んだとき・オンラインで番号が入ったときに呼ぶ。入力中に行が動かないよう、番号を打つたびには並べ替えない。
+        /// </summary>
+        private void SortFiles()
+        {
+            static uint Number(TagFileItem i) => uint.TryParse(i.NumberText.Trim(), out uint n) && n > 0 ? n : uint.MaxValue;
+            var sorted = _files
+                .OrderBy(i => System.IO.Path.GetDirectoryName(i.Path) ?? "", StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => i.DiscNumber == 0 ? 1u : i.DiscNumber)
+                .ThenBy(Number)
+                .ThenBy(i => i.FileName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            // ObservableCollection の Move で入れ替える（作り直すと行の表示がすべて作り直しになるため）
+            for (int k = 0; k < sorted.Count; k++)
+            {
+                int current = _files.IndexOf(sorted[k]);
+                if (current != k)
+                    _files.Move(current, k);
+            }
+        }
+
+        /// <summary>
+        /// 行の右クリック「読みを変更」。曲名の読み（並べ替え用）を入れる。空にすると読みを消し、辞書で作った読みに戻る。
+        /// 読みはファイルに書かないアプリのデータなので、「保存」を待たずにすぐ保存してライブラリに反映する。
+        /// </summary>
+        private void EditTitleReading_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.Tag is TagFileItem { Tags: { } tags } item)
+                SafeAsync.Run(() => EditTitleReadingAsync(item, tags), XamlRoot, "tag-edit-title-reading");
+        }
+
+        private async Task EditTitleReadingAsync(TagFileItem item, Track tags)
+        {
+            // 空欄のときは、読みを入れない場合に使われる読み（辞書で作ったもの）を薄く出して参考にする。
+            // ライブラリ外の曲は読みを作っていないので、ここで曲名から作る
+            string autoReading = ReadingService.For(item.Title.Trim().Length > 0 ? item.Title.Trim() : tags.DisplayTitle);
+            var box = new TextBox
+            {
+                Text = tags.TitleSort,
+                PlaceholderText = autoReading,
+                Header = Strings.Get("Tag_TitleSort/Header"),
+                MinWidth = 320
+            };
+            // UI Automation（読み上げソフトや自動操作）から入力欄を一意に見つけられるようにする
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "TitleReadingBox");
+            box.SelectAll();
+            var dialog = new ContentDialog
+            {
+                Title = item.Title.Trim().Length > 0 ? item.Title.Trim() : item.FileName,
+                Content = box,
+                PrimaryButtonText = Strings.Get("Common_OK"),
+                CloseButtonText = Strings.Get("Common_Cancel"),
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = XamlRoot
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                return;
+
+            tags.TitleSort = box.Text.Trim();
+            // アーティスト・アルバムの読みは、その曲の今の値のまま残す（左の欄で書き換え中の値は「保存」で入る）
+            var reading = new ReadingOverride { TitleSort = tags.TitleSort, ArtistSort = tags.ArtistSort, AlbumSort = tags.AlbumSort };
+            await Task.Run(() => ReadingOverrides.SetMany(new[] { (item.Path, reading) }));
+            await _state.Library.RefreshFilesAsync(new[] { item.Path });
+            ShowResult(InfoBarSeverity.Success, Strings.Get("Tag_ReadingSaved"));
         }
 
         /// <summary>チェックを変えたら、左の欄（共通の値・アート）をチェックした曲で作り直す。</summary>
@@ -404,7 +471,8 @@ namespace MusicPlayer.Views
                 };
                 var reading = new ReadingOverride
                 {
-                    TitleSort = _titleSort.ValueFor(item),
+                    // 曲名の読みは右クリックで保存済みの値（その曲の今の値）をそのまま残す
+                    TitleSort = item.Tags?.TitleSort ?? "",
                     ArtistSort = _artistSort.ValueFor(item),
                     AlbumSort = _albumSort.ValueFor(item)
                 };
@@ -604,7 +672,8 @@ namespace MusicPlayer.Views
                     item.DiscNumber = (uint)match.DiscNumber;
                     matched++;
                 }
-                // ディスク番号は行ごとに変わったので、欄を作り直す（全曲同じならその値、違えば「(複数の値)」）
+                // 番号が入ったので並べ直す。ディスク番号は行ごとに変わったので、欄を作り直す（全曲同じならその値、違えば「(複数の値)」）
+                SortFiles();
                 RefreshField(_disc, items, force: true);
                 if (items.Count > 1)
                     ShowResult(InfoBarSeverity.Informational, Strings.Format("Tag_LookupMatched", matched, items.Count));

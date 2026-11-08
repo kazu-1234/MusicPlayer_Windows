@@ -912,4 +912,10 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="Sync_ErrorFormat" xml:space="preserve">
     <value>Error: {0}</value>
   </data>
+  <data name="Tag_EditTitleReading.Text" xml:space="preserve">
+    <value>Change reading…</value>
+  </data>
+  <data name="Tag_ReadingSaved" xml:space="preserve">
+    <value>Reading saved</value>
+  </data>
 </root>
