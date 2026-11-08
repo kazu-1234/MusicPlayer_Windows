@@ -245,7 +245,10 @@ namespace MusicPlayer
         /// <summary>原寸画像が取れなかったときに代わりに取る縮小版の大きさ（Cover Art Archive の front-1200 など）。</summary>
         public const int CoverFallbackSize = 1200;
 
-        /// <summary>CD 取り込みで指定できるアルバムアートの大きさ（長辺 px）の下限。上限はその画像の元の大きさ。</summary>
+        /// <summary>
+        /// CD 取り込みで指定できるアルバムアートの幅・高さ（px）の下限。
+        /// 上限はその画像の元の大きさ（長辺が EmbeddedCoverMaxSize を超える画像は、そこまで縮めた大きさ）。
+        /// </summary>
         public const int RipCoverMinSize = 100;
 
         /// <summary>CD 取り込みの保存先の履歴に残す件数。</summary>

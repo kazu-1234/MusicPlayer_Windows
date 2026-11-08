@@ -5,10 +5,12 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using MusicPlayer.Models;
@@ -73,6 +75,19 @@ namespace MusicPlayer.Views
         private List<CdReleaseInfo> _releases = new();
         private CdDisc? _disc;
         private byte[]? _cover;
+
+        /// <summary>_cover の元の幅・高さ（px）。読めない・画像なしは 0。</summary>
+        private uint _coverOriginalWidth, _coverOriginalHeight;
+
+        /// <summary>指定できる大きさの上限（＝初期値）。元の大きさ、長辺が 2000 を超える画像はそこまで縮めた大きさ。</summary>
+        private uint _coverMaxWidth, _coverMaxHeight;
+
+        /// <summary>埋め込む大きさ（入力欄の「幅×高さ」を確定した値）。</summary>
+        private uint _coverWidth, _coverHeight;
+
+        /// <summary>「幅×高さ」の入力を読む。区切りは ×・x・X・*（全角の ｘ・Ｘ・＊ も）。数字の前後の空白は無視する。</summary>
+        private static readonly Regex CoverSizeRegex = new(@"^\s*(\d+)\s*[×xX*ｘＸ＊]\s*(\d+)\s*$");
+
         private CancellationTokenSource? _cts;
         private bool _initializing;
 
@@ -479,30 +494,88 @@ namespace MusicPlayer.Views
             _cover = cover;
             CoverImage.Source = cover == null ? null : await ToBitmapAsync(cover);
             var (_, width, height, _) = cover == null ? ("", 0u, 0u, 0u) : FlacWmpWriter.ReadImageInfo(cover);
+            _coverOriginalWidth = width;
+            _coverOriginalHeight = height;
+
+            // 上限（＝初期値）: 長辺が AppConfig.EmbeddedCoverMaxSize を超える画像は、縦横比を保ってそこまで縮めた大きさ。
+            // 計算は ImageUtil.ResizeToJpegAsync と同じ切り捨てにして、出した数字と実際の大きさがずれないようにする
             uint longSide = Math.Max(width, height);
+            double scale = longSide == 0 ? 1.0 : Math.Min(1.0, (double)AppConfig.EmbeddedCoverMaxSize / longSide);
+            _coverMaxWidth = width == 0 ? 0 : Math.Max(1, (uint)(width * scale));
+            _coverMaxHeight = height == 0 ? 0 : Math.Max(1, (uint)(height * scale));
+            _coverWidth = _coverMaxWidth;
+            _coverHeight = _coverMaxHeight;
+
+            // 大きさが読めない画像（未知の形式など）は指定できないので、そのまま埋め込む
             CoverSizeBox.IsEnabled = longSide > 0;
-            // 先に上限を広げてから下限・上限を入れる（前の画像の上限が新しい下限より小さいと、値が途中で切り詰められるため）
-            CoverSizeBox.Maximum = double.MaxValue;
-            CoverSizeBox.Minimum = Math.Min(AppConfig.RipCoverMinSize, Math.Max(1, (int)longSide));
-            CoverSizeBox.Maximum = longSide > 0 ? longSide : double.MaxValue;
-            CoverSizeBox.Value = longSide > 0 ? longSide : double.NaN;
+            ShowCoverSize();
+        }
+
+        /// <summary>入力欄に今の「幅×高さ」を出す（画像が無ければ空にして PlaceholderText の — を見せる）。</summary>
+        private void ShowCoverSize()
+            => CoverSizeBox.Text = _coverWidth > 0 && _coverHeight > 0 ? $"{_coverWidth}×{_coverHeight}" : "";
+
+        /// <summary>
+        /// 入力欄の「幅×高さ」を読み取って確定する。区切りは ×・x・X・*（全角も可）。
+        /// 片方だけ変えたときは、もう片方を元の縦横比から計算する。両方変えたときはそのまま使う。
+        /// どちらも 上限（初期値）を超えないように、AppConfig.RipCoverMinSize を下回らないようにそろえる。読めなければ前の値に戻す。
+        /// </summary>
+        private void ApplyCoverSizeText()
+        {
+            if (_coverMaxWidth == 0 || _coverMaxHeight == 0)
+                return;
+            var m = CoverSizeRegex.Match(CoverSizeBox.Text);
+            if (m.Success && uint.TryParse(m.Groups[1].Value, out uint w) && uint.TryParse(m.Groups[2].Value, out uint h))
+            {
+                bool widthChanged = w != _coverWidth, heightChanged = h != _coverHeight;
+                if (widthChanged && !heightChanged)
+                    h = (uint)Math.Round((double)w * _coverOriginalHeight / _coverOriginalWidth);
+                else if (heightChanged && !widthChanged)
+                    w = (uint)Math.Round((double)h * _coverOriginalWidth / _coverOriginalHeight);
+                _coverWidth = ClampCoverSide(w, _coverMaxWidth);
+                _coverHeight = ClampCoverSide(h, _coverMaxHeight);
+            }
+            ShowCoverSize();
+        }
+
+        /// <summary>1 辺を 下限〜上限 に収める（元が下限より小さい画像は、その元の大きさを下限にする）。</summary>
+        private static uint ClampCoverSide(uint value, uint max)
+            => Math.Clamp(value, Math.Min((uint)AppConfig.RipCoverMinSize, max), max);
+
+        private void CoverSizeBox_LostFocus(object sender, RoutedEventArgs e) => ApplyCoverSizeText();
+
+        private void CoverSizeBox_KeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            // Enter で確定する（TextBox は 1 行なので Enter で改行は入らない）
+            if (e.Key == Windows.System.VirtualKey.Enter)
+            {
+                ApplyCoverSizeText();
+                e.Handled = true;
+            }
         }
 
         /// <summary>
-        /// 取り込みで埋め込む画像。入力欄の大きさが元の大きさ以上（または未入力）なら、画像は手を加えずにそのまま
-        /// （Mp3tag と同じく再圧縮しない）。小さい値のときだけ、その長辺に縮めた JPEG にする。
+        /// 取り込みで埋め込む画像。指定の大きさが元の大きさと同じなら、画像は手を加えずにそのまま
+        /// （Mp3tag と同じく再圧縮しない）。違うときだけ、その大きさにした JPEG にする（長辺 2000 超の画像は必ず縮む）。
         /// </summary>
         private async Task<byte[]?> CoverForEmbeddingAsync()
         {
             if (_cover == null)
                 return null;
-            var (_, width, height, _) = FlacWmpWriter.ReadImageInfo(_cover);
-            uint longSide = Math.Max(width, height);
-            double size = CoverSizeBox.Value;
-            if (double.IsNaN(size) || longSide == 0 || size >= longSide)
+            // 取り込み開始を押す直前に入力欄を書き換えていた場合も、その値を使う
+            ApplyCoverSizeText();
+            if (_coverWidth == 0 || _coverHeight == 0
+                || (_coverWidth == _coverOriginalWidth && _coverHeight == _coverOriginalHeight))
                 return _cover;
-            return await ImageUtil.ResizeToJpegAsync(_cover, (uint)Math.Max(AppConfig.RipCoverMinSize, size), AppConfig.EmbeddedCoverJpegQuality);
+            return await ImageUtil.ResizeToJpegExactAsync(_cover, _coverWidth, _coverHeight, AppConfig.EmbeddedCoverJpegQuality);
         }
+
+        /// <summary>
+        /// 左側の最小の高さを表示域（スクロールの内側）に合わせる。こうするとアルバムのカードが余りの高さまで伸び、
+        /// 下端が右の曲一覧の下端とそろう。窓が低く中身が入りきらないときは、最小の高さより中身が大きくなってスクロールする。
+        /// </summary>
+        private void LeftScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+            => LeftPanel.MinHeight = Math.Max(0, e.NewSize.Height - LeftScroll.Padding.Top - LeftScroll.Padding.Bottom);
 
         /// <summary>
         /// 「アルバムアートを自動取得」の切り替え。オンにしたときは、選んでいる候補の画像をすぐ取る。

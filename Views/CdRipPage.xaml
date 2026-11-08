@@ -82,12 +82,19 @@
             </Grid>
         </Border>
 
-        <!-- 左側。窓が低いときだけ縦にスクロールする -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16">
-            <StackPanel Spacing="12">
+        <!-- 左側。窓が低いときだけ縦にスクロールする。
+             アルバムのカードは下端を右の曲一覧の下端にそろえる（LeftPanel の最小の高さを表示域に合わせる。コードビハインド） -->
+        <ScrollViewer x:Name="LeftScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16"
+                      SizeChanged="LeftScroll_SizeChanged">
+            <Grid x:Name="LeftPanel" RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <!-- 余った高さはアルバムのカードが使う -->
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
                 <!-- 取り込み設定: 形式 / 品質（保存先とドライブは上部の行へ移した） -->
-                <Border Style="{StaticResource RipCardStyle}">
+                <Border Grid.Row="0" Style="{StaticResource RipCardStyle}">
                     <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -100,7 +107,7 @@
                 </Border>
 
                 <!-- アルバム: アート（大きく）とその右に画像の操作、下にアルバム情報 -->
-                <Border Style="{StaticResource RipCardStyle}">
+                <Border Grid.Row="1" Style="{StaticResource RipCardStyle}">
                     <StackPanel Spacing="12">
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
@@ -117,10 +124,10 @@
                             </Grid>
                             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
                                 <CheckBox x:Name="AutoCoverCheck" x:Uid="Rip_AutoCover" Checked="AutoCoverCheck_Changed" Unchecked="AutoCoverCheck_Changed" />
-                                <!-- 埋め込む大きさ（長辺）。初期値と上限はその画像の元の大きさ。小さくしたときだけ縮めて埋め込む -->
-                                <NumberBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False" PlaceholderText="—"
-                                           SmallChange="100" LargeChange="500" ValidationMode="InvalidInputOverwritten"
-                                           SpinButtonPlacementMode="Compact" />
+                                <!-- 埋め込む大きさを「幅×高さ」で出す。初期値と上限は元の大きさ（長辺が 2000 を超えれば 2000 に縮めた大きさ）。
+                                     片方だけ変えるともう片方は縦横比を保って合わせ、両方変えればその大きさにする（確定は Enter か欄を離れたとき） -->
+                                <TextBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False" PlaceholderText="—"
+                                         LostFocus="CoverSizeBox_LostFocus" KeyDown="CoverSizeBox_KeyDown" />
                                 <Button x:Uid="Tag_ChangeCover" HorizontalAlignment="Stretch" Click="ChangeCoverButton_Click" />
                             </StackPanel>
                         </Grid>
@@ -146,7 +153,7 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-            </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- 右側: 曲情報の候補と取り込み開始（曲名を決める操作なので一覧のすぐ上）、その下に曲一覧 -->
