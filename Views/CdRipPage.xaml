@@ -192,19 +192,19 @@
                                 <ColumnDefinition Width="2*" />
                                 <ColumnDefinition Width="48" />
                                 <ColumnDefinition Width="100" />
-                                <!-- 状態の文字の欄。取り込み前から全行で同じ固定幅を取る（RipTrackItem.StatusWidth）。
-                                     文字の有無・長さで幅が変わると、曲名の欄や進捗バーの位置が動くため -->
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" />
                             <TextBlock Grid.Column="1" Text="{x:Bind NumberText}" Style="{StaticResource ListSecondaryTextStyle}" />
                             <TextBox Grid.Column="2" Text="{x:Bind Title, Mode=TwoWay}" />
                             <TextBox Grid.Column="3" Text="{x:Bind Artist, Mode=TwoWay}" />
                             <TextBlock Grid.Column="4" Text="{x:Bind LengthText}" Style="{StaticResource ListSecondaryTextStyle}" />
-                            <!-- 進捗バーは行の高さの真ん中に置き、状態の文字はその右に並べる（縦に積むとバーが上にずれるため） -->
+                            <!-- 進捗バーは行の高さの真ん中に置く。状態の文字（待機中・読み取り中… など）は同じ欄の上側に重ねて出す。
+                                 別の欄に置くと、文字の有無・長さで曲名の欄やバーの位置が動いたり、取り込み前から余白ができたりするため。
+                                 文字は上寄せ・バーは中央寄せなので、文字が出てもバーの位置は変わらない -->
                             <ProgressBar Grid.Column="5" VerticalAlignment="Center" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
-                            <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Status, Mode=OneWay}" Width="{x:Bind StatusWidth}"
-                                       Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="5" VerticalAlignment="Top" Text="{x:Bind Status, Mode=OneWay}"
+                                       Style="{StaticResource ListSecondaryTextStyle}" FontSize="12"
+                                       TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

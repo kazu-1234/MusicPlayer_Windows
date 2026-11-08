@@ -56,14 +56,6 @@ namespace MusicPlayer.Views
             get => _status;
             set { _status = value; Notify(nameof(Status)); }
         }
-
-        /// <summary>
-        /// 状態の文字の欄の幅。取り込み前（文字なし）も含めて、いつも全行で同じ固定幅にする
-        /// （文字の有無や長さで幅が変わると、曲名の欄・進捗バー・再生時間の位置が動いてしまうため）。
-        /// XAML からは AppConfig を直接参照できないので、ここを通して渡す。
-        /// </summary>
-        public double StatusWidth => AppConfig.RipStatusWidth;
-
         public event PropertyChangedEventHandler? PropertyChanged;
         private void Notify(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
@@ -719,6 +711,8 @@ namespace MusicPlayer.Views
             MessageBar.IsOpen = false;
 
             var outputs = new List<string>();
+            // 最後まで終わった（完了・失敗）曲。キャンセルしたとき、これ以外の曲の「待機中」などの表示を消すのに使う
+            var finished = new HashSet<RipTrackItem>();
             // この取り込みで使ったファイル名（同じ曲名が 2 曲あるとき、後の曲が前の曲を上書きしないように）
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var encodeTasks = new List<Task>();
@@ -786,6 +780,7 @@ namespace MusicPlayer.Views
                             else
                                 TagService.WriteRipTags(dest, wmpTags, cover);
                             lock (outputs) outputs.Add(dest);
+                            lock (finished) finished.Add(item);
                             DispatcherQueue.TryEnqueue(() =>
                             {
                                 item.Progress = 100;
@@ -794,11 +789,12 @@ namespace MusicPlayer.Views
                         }
                         catch (OperationCanceledException)
                         {
-                            DispatcherQueue.TryEnqueue(() => item.Status = Strings.Get("Convert_Canceled"));
+                            // 表示は、全部終わったあとにまとめて消す（下の「キャンセルしたとき」）
                         }
                         catch (Exception ex)
                         {
                             Interlocked.Increment(ref errors);
+                            lock (finished) finished.Add(item);
                             DispatcherQueue.TryEnqueue(() => item.Status = Strings.Get("Convert_Failed") + ": " + ex.Message);
                         }
                         finally
@@ -819,6 +815,17 @@ namespace MusicPlayer.Views
             }
 
             await Task.WhenAll(encodeTasks);
+
+            // キャンセルしたとき: 終わっていない曲（待機中・読み取り中・変換中）の状態の文字と進捗を消し、取り込み前の見た目に戻す。
+            // 完了・失敗した曲は結果が分かるように残す
+            if (token.IsCancellationRequested)
+            {
+                foreach (var item in targets.Where(t => !finished.Contains(t)))
+                {
+                    item.Status = "";
+                    item.Progress = 0;
+                }
+            }
 
             if (!MessageBar.IsOpen)
             {

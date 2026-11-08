@@ -257,12 +257,6 @@ namespace MusicPlayer
         /// <summary>CD 取り込み画面の左側（保存の設定・ディスク・アルバム情報）の幅（DIP）。右側の曲一覧が残りを使う。</summary>
         public const double RipLeftPaneWidth = 520;
 
-        /// <summary>
-        /// CD 取り込みの曲一覧の、状態の文字（待機中・読み取り中… など）の幅（DIP）。取り込み前からいつも全行で同じ幅を取り、曲名の欄や進捗バーの位置が動かないようにする。
-        /// 「完了（読み取りエラー N セクタ）」が入る長さ。これより長い文字（失敗の理由など）は … で切る。
-        /// </summary>
-        public const double RipStatusWidth = 160;
-
         /// <summary>CD 取り込み画面のアルバムアートの表示の大きさ（DIP）。</summary>
         public const double RipCoverPreviewSize = 148;
 
