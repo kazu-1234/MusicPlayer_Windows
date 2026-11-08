@@ -6,7 +6,7 @@
     NavigationCacheMode="Required">
     <!-- 取り込み中に別ページへ移っても進捗が消えないようページをキャッシュする -->
     <Page.Resources>
-        <!-- 左側の設定をまとめる枠（カード） -->
+        <!-- 設定をまとめる枠（カード）。上部の行と左側で使う -->
         <Style x:Key="RipCardStyle" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -16,7 +16,7 @@
         </Style>
     </Page.Resources>
 
-    <!-- 左: 取り込み設定（形式・品質・保存先・ドライブ）とアルバム情報 / 右: 曲情報の候補・取り込み開始と曲一覧 -->
+    <!-- 上: 保存先とドライブ（横一列） / 左: 形式・品質とアルバム情報 / 右: 曲情報の候補・取り込み開始と曲一覧 -->
     <Grid Margin="{StaticResource ListPageMargin}" ColumnSpacing="16">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="LeftPaneColumn" Width="520" />
@@ -24,72 +24,78 @@
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <TextBlock Grid.ColumnSpan="2" x:Uid="Page_CdRip" Style="{StaticResource PageTitleTextStyle}" />
 
+        <!-- 上部: 保存先（履歴から選べる）/ 参照、ドライブ / 読み込み / 取り出し を横一列に並べる。
+             どちらも最初に決める操作なので、左右の枠より上にページ幅いっぱいで出す -->
+        <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource RipCardStyle}" Margin="0,0,0,16">
+            <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                <Grid.ColumnDefinitions>
+                    <!-- 保存先はパスが長いのでドライブより広く取る -->
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="Auto" />
+                    <!-- 保存先の組とドライブの組の間を少し空けて、別の操作だと分かるようにする -->
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- 保存先の履歴。開いた一覧の各行の右端の × で履歴から消せる -->
+                <ComboBox x:Name="OutputCombo" x:Uid="Convert_Output" HorizontalAlignment="Stretch"
+                          SelectionChanged="OutputCombo_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind}" />
+                                <Button x:Uid="Rip_RemoveHistory" Grid.Column="1" Tag="{x:Bind}"
+                                        Click="RemoveFolderButton_Click" Loaded="RemoveFolderButton_Loaded"
+                                        Padding="6" MinWidth="0" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="1" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
+                <ComboBox x:Name="DriveCombo" x:Uid="Rip_Drive" Grid.Column="3" HorizontalAlignment="Stretch" DropDownOpened="DriveCombo_DropDownOpened" />
+                <Button x:Name="ReadButton" Grid.Column="4" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" Click="ReadButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE958;" FontSize="14" />
+                        <TextBlock x:Uid="Rip_Read" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="EjectButton" Grid.Column="5" VerticalAlignment="Bottom" Click="EjectButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE74A;" FontSize="14" />
+                        <TextBlock x:Uid="Rip_Eject" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
         <!-- 左側。窓が低いときだけ縦にスクロールする -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16">
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16">
             <StackPanel Spacing="12">
 
-                <!-- 取り込み設定: 形式 / 品質、保存先（履歴から選べる）/ 参照、ドライブ / 読み込み / 取り出し -->
+                <!-- 取り込み設定: 形式 / 品質（保存先とドライブは上部の行へ移した） -->
                 <Border Style="{StaticResource RipCardStyle}">
-                    <Grid ColumnSpacing="{StaticResource ControlRowSpacing}" RowSpacing="12">
+                    <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.ColumnSpan="3" ColumnSpacing="{StaticResource ControlRowSpacing}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" HorizontalAlignment="Stretch" SelectionChanged="FormatCombo_SelectionChanged" />
-                            <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" HorizontalAlignment="Stretch"
-                                      SelectionChanged="PresetCombo_SelectionChanged" />
-                        </Grid>
-                        <!-- 保存先の履歴。開いた一覧の各行の右端の × で履歴から消せる -->
-                        <ComboBox x:Name="OutputCombo" x:Uid="Convert_Output" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
-                                  SelectionChanged="OutputCombo_SelectionChanged">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                   ToolTipService.ToolTip="{x:Bind}" />
-                                        <Button x:Uid="Rip_RemoveHistory" Grid.Column="1" Tag="{x:Bind}"
-                                                Click="RemoveFolderButton_Click" Loaded="RemoveFolderButton_Loaded"
-                                                Padding="6" MinWidth="0" Background="Transparent" BorderThickness="0">
-                                            <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                        </Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <Button Grid.Row="1" Grid.Column="2" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
-                        <ComboBox x:Name="DriveCombo" x:Uid="Rip_Drive" Grid.Row="2" HorizontalAlignment="Stretch" DropDownOpened="DriveCombo_DropDownOpened" />
-                        <Button x:Name="ReadButton" Grid.Row="2" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" Click="ReadButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE958;" FontSize="14" />
-                                <TextBlock x:Uid="Rip_Read" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="EjectButton" Grid.Row="2" Grid.Column="2" VerticalAlignment="Bottom" Click="EjectButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE74A;" FontSize="14" />
-                                <TextBlock x:Uid="Rip_Eject" />
-                            </StackPanel>
-                        </Button>
+                        <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" HorizontalAlignment="Stretch" SelectionChanged="FormatCombo_SelectionChanged" />
+                        <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  SelectionChanged="PresetCombo_SelectionChanged" />
                     </Grid>
                 </Border>
 
@@ -144,7 +150,7 @@
         </ScrollViewer>
 
         <!-- 右側: 曲情報の候補と取り込み開始（曲名を決める操作なので一覧のすぐ上）、その下に曲一覧 -->
-        <Grid Grid.Row="1" Grid.Column="1" RowSpacing="12" Margin="0,0,0,16">
+        <Grid Grid.Row="2" Grid.Column="1" RowSpacing="12" Margin="0,0,0,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -200,6 +206,6 @@
         </Grid>
 
         <!-- 読み込み・取り込みの結果のお知らせ。このページの一番下（再生バーのすぐ上）に出す -->
-        <InfoBar x:Name="MessageBar" Grid.Row="2" Grid.ColumnSpan="2" IsOpen="False" IsClosable="True" Margin="0,-8,0,16" />
+        <InfoBar x:Name="MessageBar" Grid.Row="3" Grid.ColumnSpan="2" IsOpen="False" IsClosable="True" Margin="0,-8,0,16" />
     </Grid>
 </Page>
