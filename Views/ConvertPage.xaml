@@ -4,89 +4,162 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:MusicPlayer.Views"
     NavigationCacheMode="Required">
-    <Grid Margin="{StaticResource ListPageMargin}">
+    <!-- 変換中に別ページへ移っても進捗が消えないようページをキャッシュする -->
+    <Page.Resources>
+        <!-- 設定をまとめる枠（カード）。CD 取り込みと同じ見た目。上部の行と左側で使う -->
+        <Style x:Key="ConvertCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="{StaticResource PlainCardPadding}" />
+        </Style>
+    </Page.Resources>
+
+    <!-- CD 取り込みと同じ配置。
+         上: 出力先（履歴）とファイルの追加（横一列） / 左: 形式・品質 / 右: 変換開始・キャンセルと曲の一覧 -->
+    <Grid Margin="{StaticResource ListPageMargin}" ColumnSpacing="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftPaneColumn" Width="520" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock x:Uid="Page_Convert" Style="{StaticResource PageTitleTextStyle}" />
+        <TextBlock Grid.ColumnSpan="2" x:Uid="Page_Convert" Style="{StaticResource PageTitleTextStyle}" />
 
-        <InfoBar x:Name="FfmpegBar" Grid.Row="1" x:Uid="Convert_FfmpegMissingBar" Severity="Warning"
+        <InfoBar x:Name="FfmpegBar" Grid.Row="1" Grid.ColumnSpan="2" x:Uid="Convert_FfmpegMissingBar" Severity="Warning"
                  IsOpen="False" IsClosable="False" Margin="0,0,0,8" />
 
-        <!-- 出力設定: 形式 / 品質 / 出力先 -->
-        <Grid Grid.Row="2" ColumnSpacing="{StaticResource ControlRowSpacing}" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" MinWidth="150" SelectionChanged="FormatCombo_SelectionChanged" />
-            <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" MinWidth="200" SelectionChanged="PresetCombo_SelectionChanged" />
-            <TextBox x:Name="OutputBox" x:Uid="Convert_Output" Grid.Column="2" IsReadOnly="True" />
-            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                <Button x:Uid="Common_Browse" Click="BrowseButton_Click" />
-                <Button x:Name="SameFolderButton" x:Uid="Convert_SameFolder" Click="SameFolderButton_Click" />
-            </StackPanel>
+        <!-- 上部: 出力先（履歴から選べる）/ 参照 / 元と同じフォルダ、ファイルを追加 / フォルダを追加 / 一覧をクリア -->
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource ConvertCardStyle}" Margin="0,0,0,16">
+            <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <!-- 出力先の組とファイル追加の組の間を少し空けて、別の操作だと分かるようにする -->
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- 出力先の履歴。開いた一覧の各行の右端の × で履歴から消せる。
+                     何も選んでいない（空）ときは「元のファイルと同じフォルダ」に出力する（PlaceholderText で表示） -->
+                <ComboBox x:Name="OutputCombo" x:Uid="Convert_Output" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                          SelectionChanged="OutputCombo_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind}" />
+                                <Button x:Uid="Rip_RemoveHistory" Grid.Column="1" Tag="{x:Bind}"
+                                        Click="RemoveFolderButton_Click" Loaded="RemoveFolderButton_Loaded"
+                                        Padding="6" MinWidth="0" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="1" x:Uid="Common_Browse" VerticalAlignment="Bottom" Click="BrowseButton_Click" />
+                <Button x:Name="SameFolderButton" Grid.Column="2" x:Uid="Convert_SameFolder" VerticalAlignment="Bottom" Click="SameFolderButton_Click" />
+                <Button Grid.Column="4" VerticalAlignment="Bottom" Click="AddFilesButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8E5;" FontSize="14" />
+                        <TextBlock x:Uid="Tag_AddFiles" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="5" VerticalAlignment="Bottom" Click="AddFolderButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                        <TextBlock x:Uid="Tag_AddFolder" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ClearButton" Grid.Column="6" VerticalAlignment="Bottom" Click="ClearButton_Click">
+                    <FontIcon Glyph="&#xE894;" FontSize="14" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- 左: 形式 / 品質（高さは中身の分だけ。右の一覧を広く使うため伸ばさない） -->
+        <Border Grid.Row="3" Style="{StaticResource ConvertCardStyle}" VerticalAlignment="Top">
+            <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="FormatCombo" x:Uid="Convert_Format" HorizontalAlignment="Stretch" SelectionChanged="FormatCombo_SelectionChanged" />
+                <ComboBox x:Name="PresetCombo" x:Uid="Convert_Quality" Grid.Column="1" HorizontalAlignment="Stretch"
+                          SelectionChanged="PresetCombo_SelectionChanged" />
+            </Grid>
+        </Border>
+
+        <!-- 右側: 進み具合と変換開始・キャンセル（一覧のすぐ上）、その下に曲の一覧 -->
+        <Grid Grid.Row="3" Grid.Column="1" RowSpacing="12" Margin="0,0,0,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SummaryText" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="StartButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="StartButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE768;" FontSize="14" />
+                        <TextBlock x:Uid="Convert_Start" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CancelButton" Grid.Column="2" x:Uid="Button_Cancel" IsEnabled="False" Click="CancelButton_Click" />
+            </Grid>
+
+            <!-- 曲の一覧（チェックした曲だけ変換する）。エクスプローラーからファイル・フォルダをドロップしても追加できる -->
+            <ListView x:Name="ItemsList" Grid.Row="1" SelectionMode="None"
+                      BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="8"
+                      AllowDrop="True" DragOver="ItemsList_DragOver" Drop="ItemsList_Drop">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:ConvertItem">
+                        <Grid ColumnSpacing="12" Padding="0,4" MinHeight="40" ToolTipService.ToolTip="{x:Bind Path}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="48" />
+                                <ColumnDefinition Width="100" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind NumberText, Mode=OneWay}" Style="{StaticResource ListSecondaryTextStyle}" />
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{x:Bind Artist, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                                       Style="{StaticResource ListSecondaryTextStyle}" />
+                            <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind LengthText, Mode=OneWay}" Style="{StaticResource ListSecondaryTextStyle}" />
+                            <!-- 進捗バーは行の高さの真ん中に置き、状態の文字は同じ欄の上側に重ねる（CD 取り込みと同じ。文字が出てもバーの位置は変わらない） -->
+                            <ProgressBar Grid.Column="5" VerticalAlignment="Center" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
+                            <TextBlock Grid.Column="5" VerticalAlignment="Top" Text="{x:Bind Status, Mode=OneWay}"
+                                       Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                       ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock x:Name="EmptyText" Grid.Row="1" x:Uid="Convert_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 
-        <!-- ファイル操作 -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="{StaticResource ControlRowSpacing}" Margin="0,0,0,8">
-            <Button Click="AddFilesButton_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE8E5;" FontSize="14" />
-                    <TextBlock x:Uid="Tag_AddFiles" />
-                </StackPanel>
-            </Button>
-            <Button Click="AddFolderButton_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE8B7;" FontSize="14" />
-                    <TextBlock x:Uid="Tag_AddFolder" />
-                </StackPanel>
-            </Button>
-            <Button x:Name="ClearButton" Click="ClearButton_Click">
-                <FontIcon Glyph="&#xE894;" FontSize="14" />
-            </Button>
-        </StackPanel>
-
-        <ListView x:Name="ItemsList" Grid.Row="4" SelectionMode="None"
-                  BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="6"
-                  AllowDrop="True" DragOver="ItemsList_DragOver" Drop="ItemsList_Drop">
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="local:ConvertItem">
-                    <Grid ColumnSpacing="12" Padding="0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="160" />
-                            <ColumnDefinition Width="200" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ListPrimaryTextStyle}" />
-                            <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" />
-                        </StackPanel>
-                        <ProgressBar Grid.Column="1" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource ListSecondaryTextStyle}" />
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
-        <TextBlock x:Name="EmptyText" Grid.Row="4" x:Uid="Convert_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-        <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="{StaticResource ControlRowSpacing}" Margin="0,12,0,16">
-            <Button x:Name="StartButton" Style="{StaticResource PrimaryActionButtonStyle}" Click="StartButton_Click">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE768;" FontSize="14" />
-                    <TextBlock x:Uid="Convert_Start" />
-                </StackPanel>
-            </Button>
-            <Button x:Name="CancelButton" x:Uid="Button_Cancel" IsEnabled="False" Click="CancelButton_Click" />
-            <TextBlock x:Name="SummaryText" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
-        </StackPanel>
+        <!-- 変換の結果のお知らせ。このページの一番下（再生バーのすぐ上）に出す -->
+        <InfoBar x:Name="MessageBar" Grid.Row="4" Grid.ColumnSpan="2" IsOpen="False" IsClosable="True" Margin="0,-8,0,16" />
     </Grid>
 </Page>

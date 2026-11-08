@@ -106,6 +106,9 @@ namespace MusicPlayer
         /// <summary>変換の出力先。空なら元ファイルと同じフォルダ。</summary>
         public string ConvertOutputFolder { get; set; } = "";
 
+        /// <summary>変換の出力先の履歴（新しい順。AppConfig.RipFolderHistoryMax 件まで。「元と同じフォルダ」は入れない）。</summary>
+        public List<string> ConvertFolderHistory { get; set; } = new();
+
         // ───────── Android 同期 ─────────
 
         /// <summary>同期する拡張子（小文字・ドット付き）。空なら初回表示時にライブラリにある全部を選ぶ。</summary>
