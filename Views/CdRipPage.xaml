@@ -126,8 +126,7 @@
                                 <CheckBox x:Name="AutoCoverCheck" x:Uid="Rip_AutoCover" Checked="AutoCoverCheck_Changed" Unchecked="AutoCoverCheck_Changed" />
                                 <!-- 埋め込む大きさを「幅×高さ」で出す。初期値と上限は元の大きさ（長辺が 2000 を超えれば 2000 に縮めた大きさ）。
                                      片方だけ変えるともう片方は縦横比を保って合わせ、両方変えればその大きさにする（確定は Enter か欄を離れたとき） -->
-                                <TextBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False" PlaceholderText="—"
-                                         LostFocus="CoverSizeBox_LostFocus" KeyDown="CoverSizeBox_KeyDown" />
+                                <TextBox x:Name="CoverSizeBox" x:Uid="Rip_CoverSize" IsEnabled="False" PlaceholderText="—" />
                                 <Button x:Uid="Tag_ChangeCover" HorizontalAlignment="Stretch" Click="ChangeCoverButton_Click" />
                             </StackPanel>
                         </Grid>

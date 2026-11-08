@@ -7,40 +7,6 @@ using MusicPlayer.Models;
 namespace MusicPlayer.Services
 {
     /// <summary>
-    /// タグ編集内容。null の項目は「変更しない」を意味する（複数曲の一括編集で、
-    /// 値がバラバラな項目に触れなかった場合に元の値を保つため）。
-    /// </summary>
-    public sealed class TagEdit
-    {
-        public string? Title { get; set; }
-        public string? Artist { get; set; }
-        public string? AlbumArtist { get; set; }
-        public string? Album { get; set; }
-        public string? Genre { get; set; }
-        public uint? TrackNumber { get; set; }
-        public uint? TrackCount { get; set; }
-        public uint? DiscNumber { get; set; }
-        public uint? Year { get; set; }
-
-        // 並べ替え用の読み（TITLESORT / ARTISTSORT / ALBUMSORT）。難読の曲名を正しい位置に並べるため、ひらがなで入れる
-        public string? TitleSort { get; set; }
-        public string? ArtistSort { get; set; }
-        public string? AlbumSort { get; set; }
-
-        /// <summary>新しいジャケット画像（JPEG / PNG のバイト列）。null なら変更しない。</summary>
-        public byte[]? CoverImage { get; set; }
-
-        /// <summary>CD 取り込みで書く CD の目次（WM/MCDI。WMP で取り込んだ曲と同じ）。null なら書かない。</summary>
-        public string? CdToc { get; set; }
-
-        /// <summary>true ならジャケットを削除する（CoverImage より優先）。</summary>
-        public bool RemoveCover { get; set; }
-
-        /// <summary>ファイルごとに一部の項目だけ変えたいときの複製（浅いコピー。画像のバイト列は共有する）。</summary>
-        public TagEdit Clone() => (TagEdit)MemberwiseClone();
-    }
-
-    /// <summary>
     /// TagLib# を使った音楽タグの読み書き。
     /// MP3 = ID3v2、FLAC = Vorbis Comment、M4A = MP4 タグ、WAV = ID3v2 + RIFF INFO を扱う。
     /// </summary>
@@ -90,24 +56,57 @@ namespace MusicPlayer.Services
                 // 対応外・破損ファイル。表示はファイル名で行う。
             }
 
+            // タグ編集で入れた読み（アプリのデータ）があれば、ファイルの読みのタグより優先する
+            ReadingOverrides.ApplyTo(track);
             return track;
         }
 
-        /// <summary>タグ編集画面用に、編集可能な項目すべて（曲数を含む）を読む。</summary>
-        public static (Track Track, uint TrackCount) ReadForEdit(string path)
+        /// <summary>
+        /// タグ編集画面用に読む。ReadTrack の項目に加えて、ディスク数（無ければ 0）と CD の目次（WM/MCDI。無ければ空）。
+        /// WM/MCDI は画面には出さないが、CD 取り込みと同じ項目なので保存時にそのまま書き戻す。
+        /// </summary>
+        public static (Track Track, uint DiscCount, string CdToc) ReadForEdit(string path)
         {
             Track track = ReadTrack(path);
-            uint count = 0;
+            uint discCount = 0;
+            string toc = "";
             try
             {
                 using var file = TagLib.File.Create(path, TagLib.ReadStyle.PictureLazy);
-                count = file.Tag.TrackCount;
+                discCount = file.Tag.DiscCount;
+                toc = ReadCdToc(file);
             }
             catch
             {
             }
 
-            return (track, count);
+            return (track, discCount, toc);
+        }
+
+        /// <summary>WM/MCDI（CD の目次）を読む。WriteCdToc と同じ場所（形式ごと）を見る。</summary>
+        private static string ReadCdToc(TagLib.File file)
+        {
+            const string key = "WM/MCDI";
+            if (file.GetTag(TagLib.TagTypes.Xiph) is TagLib.Ogg.XiphComment xiph && xiph.GetFirstField(key) is { Length: > 0 } x)
+                return x;
+            if (file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3
+                && TagLib.Id3v2.UserTextInformationFrame.Get(id3, key, false) is { } frame && frame.Text.Length > 0)
+                return frame.Text[0] ?? "";
+            if (file.GetTag(TagLib.TagTypes.Apple) is TagLib.Mpeg4.AppleTag apple && apple.GetDashBox("com.apple.iTunes", key) is { Length: > 0 } a)
+                return a;
+            return "";
+        }
+
+        /// <summary>
+        /// CD 取り込みと同じ項目・同じ形でタグを書き直す（タグ編集の保存で使う）。FLAC は FlacWmpWriter（ブロックの並びまで合わせる）、
+        /// それ以外は WriteRipTags。どちらも、ここで渡した項目以外のタグ（読み・歌詞など）はファイルから消える。
+        /// </summary>
+        public static void WriteLikeRip(string path, FlacWmpTags tags, byte[]? cover)
+        {
+            if (string.Equals(Path.GetExtension(path), ".flac", StringComparison.OrdinalIgnoreCase))
+                FlacWmpWriter.Write(path, tags, cover);
+            else
+                WriteRipTags(path, tags, cover);
         }
 
         /// <summary>埋め込みジャケット（最初の 1 枚、表紙を優先）のバイト列を返す。無ければ null。</summary>
@@ -127,47 +126,6 @@ namespace MusicPlayer.Services
             {
                 return null;
             }
-        }
-
-        /// <summary>編集内容をファイルへ書き込む。失敗したら例外を投げる（呼び出し側でファイル名付きで表示する）。</summary>
-        public static void Write(string path, TagEdit edit)
-        {
-            using var file = TagLib.File.Create(path);
-            EnsureWritableTags(file);
-            var tag = file.Tag;
-
-            if (edit.Title != null) tag.Title = NullIfEmpty(edit.Title);
-            if (edit.Artist != null) tag.Performers = SplitNames(edit.Artist);
-            if (edit.AlbumArtist != null) tag.AlbumArtists = SplitNames(edit.AlbumArtist);
-            if (edit.Album != null) tag.Album = NullIfEmpty(edit.Album);
-            if (edit.Genre != null) tag.Genres = SplitNames(edit.Genre);
-            if (edit.TrackNumber != null) tag.Track = edit.TrackNumber.Value;
-            if (edit.TrackCount != null) tag.TrackCount = edit.TrackCount.Value;
-            if (edit.DiscNumber != null) tag.Disc = edit.DiscNumber.Value;
-            if (edit.Year != null) tag.Year = edit.Year.Value;
-            // 読み（並べ替え用のタグ）。空欄で保存したら消す
-            if (edit.TitleSort != null) tag.TitleSort = NullIfEmpty(edit.TitleSort);
-            if (edit.ArtistSort != null) tag.PerformersSort = SplitNames(edit.ArtistSort);
-            if (edit.AlbumSort != null) tag.AlbumSort = NullIfEmpty(edit.AlbumSort);
-
-            if (edit.RemoveCover)
-            {
-                tag.Pictures = Array.Empty<TagLib.IPicture>();
-            }
-            else if (edit.CoverImage != null)
-            {
-                var picture = new TagLib.Picture(new TagLib.ByteVector(edit.CoverImage))
-                {
-                    Type = TagLib.PictureType.FrontCover,
-                    MimeType = DetectImageMime(edit.CoverImage)
-                };
-                tag.Pictures = new TagLib.IPicture[] { picture };
-            }
-
-            if (!string.IsNullOrEmpty(edit.CdToc))
-                WriteCdToc(file, edit.CdToc);
-
-            file.Save();
         }
 
         /// <summary>

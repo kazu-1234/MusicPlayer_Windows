@@ -18,6 +18,12 @@ namespace MusicPlayer
         public static string AppDataFolder =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppId);
 
+        /// <summary>
+        /// タグ編集で入れた「読み」（並べ替え用）を保存するファイル（AppDataFolder の中）。
+        /// 読みはアプリの並べ替えにしか使わないので、曲ファイルには書かずにここへ持つ。
+        /// </summary>
+        public const string ReadingOverridesFileName = "readings.json";
+
         // ───────── 既定フォルダ ─────────
 
         /// <summary>ライブラリとして走査する既定フォルダ（ユーザーの「ミュージック」）。</summary>

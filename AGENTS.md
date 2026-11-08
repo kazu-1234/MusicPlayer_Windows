@@ -8,4 +8,5 @@ C# / WinUI 3 の実装ルールは **[ARCHITECTURE.md](ARCHITECTURE.md)** が正
 - 再生・ライブラリ・プレイリストのサービスは `AppRuntime` が所有する（ウィンドウを作り直しても再生を続けるため）。
 - ffmpeg は `scripts\fetch-ffmpeg.ps1` で `ThirdParty\ffmpeg\` に取得する（git 管理外）。
 - PowerShell スクリプト（.ps1）は Windows PowerShell 5.1 で日本語を正しく読ませるため UTF-8（BOM 付き）で保存する。
+- タグ編集の保存は CD 取り込みと同じ項目・同じ形だけをファイルに書く（`TagService.WriteLikeRip`）。読み（並べ替え用）など、ほかの情報はファイルに書かずアプリのデータとして持つ（`Services\ReadingOverrides.cs`。ユーザー指示 2026-11-08）。
 - ファイル選択は `Microsoft.Windows.Storage.Pickers`（WindowId 方式）を使う。旧 `Windows.Storage.Pickers` はこの環境でダイアログが出ないことがあった。
