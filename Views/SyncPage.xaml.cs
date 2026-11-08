@@ -81,7 +81,11 @@ namespace MusicPlayer.Views
             {
                 // Progress は作ったスレッド（UI）で表示を書き換えるので、COM 用の別スレッドから呼んでも安全
                 var progress = new Progress<string>(ShowITunesStatus);
-                var result = await _state.ITunesSync.RunAsync(progress);
+                // 画面のチェックをそのまま使う（初回で未保存でも、見えているとおりのフォルダで反映する）
+                var folders = new HashSet<string>(CheckedTags(ITunesFolderPanel.Children, true), StringComparer.OrdinalIgnoreCase);
+                // ライブラリの一覧は画面を開いたときのもの。そのあと取り込んだ曲も入るよう、ここで作り直す
+                var catalog = await Sync.BuildCatalogAsync();
+                var result = await _state.ITunesSync.RunAsync(catalog, folders, progress);
                 ShowITunesStatus(FormatITunesResult(result));
             }
             catch (Exception ex)
@@ -294,6 +298,19 @@ namespace MusicPlayer.Views
                 FolderPanel.Children.Add(CreateCheck(label, group.Key, isChecked, FolderCheck_Changed));
             }
 
+            // iPhone 用の音源フォルダ（Android とは別に覚える。初回は全部にチェック）
+            ITunesFolderPanel.Children.Clear();
+            foreach (var group in folderGroups)
+            {
+                string name = group.Key.Length == 0 ? Strings.Get("Sync_RootFolder") : group.Key.Replace('/', '\\');
+                // 件数は iPhone に入れられる形式（MP3 など）のファイルだけを数える（FLAC だけのフォルダは 0 と出る）
+                int count = group.Count(f => AppConfig.ITunesSyncExtensions.Contains(f.Extension));
+                bool isChecked = !settings.ITunesFoldersInitialized
+                                 || settings.ITunesFolders.Contains(group.Key, StringComparer.OrdinalIgnoreCase);
+                ITunesFolderPanel.Children.Add(CreateCheck(Strings.Format("Sync_ItemCountFormat", name, count), group.Key, isChecked,
+                    ITunesFolderCheck_Changed));
+            }
+
             PlaylistPanel.Children.Clear();
             foreach (var playlist in playlists)
             {
@@ -320,6 +337,16 @@ namespace MusicPlayer.Views
         private void ExtensionCheck_Changed(object sender, RoutedEventArgs e) => OnSelectionChanged();
         private void FolderCheck_Changed(object sender, RoutedEventArgs e) => OnSelectionChanged();
         private void PlaylistCheck_Changed(object sender, RoutedEventArgs e) => OnSelectionChanged();
+
+        /// <summary>iPhone 用の音源フォルダの選択を保存する（Android の比較結果とは関係ないので、InvalidatePlan はしない）。</summary>
+        private void ITunesFolderCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isBuilding)
+                return;
+            _state.Settings.ITunesFolders = CheckedTags(ITunesFolderPanel.Children, true);
+            _state.Settings.ITunesFoldersInitialized = true;
+            _state.Settings.Save();
+        }
 
         private void OnSelectionChanged()
         {

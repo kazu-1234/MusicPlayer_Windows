@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using MusicPlayer.Models;
 
 namespace MusicPlayer.Services
 {
@@ -66,26 +67,89 @@ namespace MusicPlayer.Services
         public static bool IsAvailable => Type.GetTypeFromProgID(AppConfig.ITunesProgId) != null;
 
         /// <summary>アプリの全プレイリストを iTunes へ反映し、iPhone がつながっていれば同期を始める。</summary>
+        /// <param name="catalog">ライブラリの全曲（AndroidSyncService.BuildCatalogAsync。フォルダ単位を持っている）。</param>
+        /// <param name="folders">曲を取ってくる音源フォルダ（フォルダ単位。例: "MP3"）。</param>
         /// <param name="progress">今やっていることの表示（UI スレッドで作った Progress を渡す）。</param>
-        public async Task<ITunesSyncResult> RunAsync(IProgress<string> progress)
+        public async Task<ITunesSyncResult> RunAsync(IReadOnlyList<SyncLocalFile> catalog, ISet<string> folders,
+            IProgress<string> progress)
         {
             IsRunning = true;
             try
             {
-                // アプリ側のプレイリストを先に読んでおく（ファイルの読み込みは COM と関係ないので、ここで済ませる）
+                var result = new ITunesSyncResult();
+
+                // アプリ側のプレイリストを読み、各曲を「iTunes に渡すファイル」に読み替えておく
+                // （ファイルの読み込みと読み替えは COM と関係ないので、COM のスレッドに入る前に済ませる）
                 progress.Report(Strings.Get("ITunes_ReadingPlaylists"));
+                var resolver = new TargetResolver(catalog, folders);
                 var sources = new List<(string Name, List<string> Paths)>();
                 foreach (var info in await _playlists.ListAsync())
                 {
                     var doc = await _playlists.LoadAsync(info.Path);
-                    sources.Add((info.Name, doc.Entries.Select(e => e.Track.Path).ToList()));
+                    var targets = new List<string>();
+                    foreach (var entry in doc.Entries)
+                    {
+                        string? target = resolver.Resolve(entry.Track.Path);
+                        if (target != null)
+                            targets.Add(target);
+                        else
+                            result.Skipped.Add(entry.Track.Path);
+                    }
+                    sources.Add((info.Name, targets));
                 }
 
-                return await RunOnStaThreadAsync(() => Apply(sources, progress));
+                return await RunOnStaThreadAsync(() => Apply(sources, result, progress));
             }
             finally
             {
                 IsRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// プレイリストの曲を、選んだ音源フォルダの中の「iPhone に同期できる形式」のファイルに読み替える。
+        /// 探す順（Android 同期のプレイリスト変換と同じ考え方）:
+        ///   1. その曲そのもの（選んだフォルダにあり、同期できる形式なら）
+        ///   2. 同じフォルダにある、同じ名前で拡張子だけ違うファイル（A\B.flac → A\B.mp3）
+        ///   3. 形式ごとのフォルダ違いで、その下が同じファイル（FLAC\A\B.flac → MP3\A\B.mp3）
+        /// どれも無ければ null（その曲は入れない）。ライブラリに無い曲も入れない。
+        /// </summary>
+        private sealed class TargetResolver
+        {
+            private readonly Dictionary<string, SyncLocalFile> _byFullPath;
+            private readonly HashSet<SyncLocalFile> _selected;
+            private readonly Dictionary<string, SyncLocalFile> _byStem = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, SyncLocalFile> _byTail = new(StringComparer.OrdinalIgnoreCase);
+
+            public TargetResolver(IReadOnlyList<SyncLocalFile> catalog, ISet<string> folders)
+            {
+                _byFullPath = new Dictionary<string, SyncLocalFile>(StringComparer.OrdinalIgnoreCase);
+                foreach (var f in catalog)
+                    _byFullPath.TryAdd(f.FullPath, f);
+
+                // 候補 = 選んだフォルダにあって、iPhone に同期できる形式のファイル。
+                // 読み替え先が複数あるときは「同期できる形式の並び（AppConfig.ITunesSyncExtensions）で先のもの」を優先する（MP3 が先頭）
+                var selected = catalog
+                    .Where(f => folders.Contains(f.FolderKey) && AppConfig.ITunesSyncExtensions.Contains(f.Extension))
+                    .OrderBy(f => Array.IndexOf(AppConfig.ITunesSyncExtensions, f.Extension))
+                    .ToList();
+                _selected = new HashSet<SyncLocalFile>(selected);
+                foreach (var f in selected)
+                {
+                    _byStem.TryAdd(AndroidSyncService.StemOf(f.RelativePath), f);
+                    _byTail.TryAdd(AndroidSyncService.TailKeyOf(f), f);
+                }
+            }
+
+            public string? Resolve(string path)
+            {
+                if (!_byFullPath.TryGetValue(path, out var file))
+                    return null;
+                if (_selected.Contains(file))
+                    return file.FullPath;
+                var target = _byStem.GetValueOrDefault(AndroidSyncService.StemOf(file.RelativePath))
+                             ?? _byTail.GetValueOrDefault(AndroidSyncService.TailKeyOf(file));
+                return target?.FullPath;
             }
         }
 
@@ -113,9 +177,11 @@ namespace MusicPlayer.Services
             return tcs.Task;
         }
 
-        private ITunesSyncResult Apply(List<(string Name, List<string> Paths)> sources, IProgress<string> progress)
+        /// <param name="sources">プレイリスト名と、読み替え済みの iTunes に渡すファイルの並び。</param>
+        /// <param name="result">読み替えで入れられなかった曲を入れた結果（ここに件数を足していく）。</param>
+        private ITunesSyncResult Apply(List<(string Name, List<string> Paths)> sources, ITunesSyncResult result,
+            IProgress<string> progress)
         {
-            var result = new ITunesSyncResult();
             Type type = Type.GetTypeFromProgID(AppConfig.ITunesProgId)
                         ?? throw new InvalidOperationException(Strings.Get("ITunes_NotInstalled"));
 
@@ -150,7 +216,6 @@ namespace MusicPlayer.Services
                         userPlaylists.TryAdd((string)p.Name, p);
                 }
 
-                var formatFolders = FormatFolders();
                 for (int n = 0; n < sources.Count; n++)
                 {
                     var (name, paths) = sources[n];
@@ -162,7 +227,7 @@ namespace MusicPlayer.Services
                         continue;
                     }
 
-                    var desired = BuildDesiredTracks(paths, library, byLocation, formatFolders, result);
+                    var desired = BuildDesiredTracks(paths, library, byLocation, result);
                     dynamic playlist;
                     if (existing == null)
                     {
@@ -190,22 +255,16 @@ namespace MusicPlayer.Services
         }
 
         /// <summary>
-        /// アプリのプレイリストの曲を、iTunes の曲の並びにする。
-        /// iTunes に無い曲は追加する。同期できない形式（FLAC など）は同じ名前の MP3 に読み替える。どちらも無ければ飛ばす。
+        /// 読み替え済みのファイルの並びを、iTunes の曲の並びにする。iTunes に無い曲は追加する（追加できなければ飛ばす）。
         /// </summary>
         private static List<dynamic> BuildDesiredTracks(List<string> paths, dynamic library,
-            Dictionary<string, dynamic> byLocation, List<string> formatFolders, ITunesSyncResult result)
+            Dictionary<string, dynamic> byLocation, ITunesSyncResult result)
         {
             var desired = new List<dynamic>();
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // 同じ曲を 2 回入れない
-            foreach (string path in paths)
+            // 同じ曲を 2 回入れない（FLAC と MP3 の両方が同じ MP3 に読み替わった場合など）
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string target in paths)
             {
-                string? target = ResolveForITunes(path, formatFolders);
-                if (target == null)
-                {
-                    result.Skipped.Add(path);
-                    continue;
-                }
                 if (!used.Add(target))
                     continue;
 
@@ -214,7 +273,7 @@ namespace MusicPlayer.Services
                     track = AddToLibrary(library, target);
                     if (track == null)
                     {
-                        result.Skipped.Add(path);
+                        result.Skipped.Add(target);
                         continue;
                     }
                     byLocation[target] = track;
@@ -296,53 +355,6 @@ namespace MusicPlayer.Services
             {
                 return null;
             }
-        }
-
-        /// <summary>同期の基準フォルダ（ミュージック\Music）の直下にある、形式ごとのフォルダ（FLAC・MP3 など）。</summary>
-        private static List<string> FormatFolders()
-        {
-            try
-            {
-                return Directory.Exists(AppConfig.SyncBaseFolder)
-                    ? Directory.EnumerateDirectories(AppConfig.SyncBaseFolder).ToList()
-                    : new List<string>();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return new List<string>();
-            }
-        }
-
-        /// <summary>
-        /// iTunes に渡すファイルを決める。同期できる形式ならそのまま。
-        /// FLAC などは同じ名前の MP3 に読み替える: 1) 同じフォルダ、2) 形式ごとのフォルダ違い（Music\FLAC\A\B.flac → Music\MP3\A\B.mp3）。
-        /// どれも無ければ null（その曲は入れない）。
-        /// </summary>
-        private static string? ResolveForITunes(string path, List<string> formatFolders)
-        {
-            string extension = Path.GetExtension(path).ToLowerInvariant();
-            if (AppConfig.ITunesSyncExtensions.Contains(extension))
-                return File.Exists(path) ? path : null;
-
-            string sameFolder = Path.ChangeExtension(path, AppConfig.ITunesPreferredExtension);
-            if (File.Exists(sameFolder))
-                return sameFolder;
-
-            // 基準フォルダからの相対パスの 1 段目が形式のフォルダ。その下（アーティスト\アルバム\曲名）が同じファイルを、ほかの形式のフォルダで探す
-            string relative = Path.GetRelativePath(AppConfig.SyncBaseFolder, sameFolder);
-            if (Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal))
-                return null; // 基準フォルダの外の曲
-            int separator = relative.IndexOf(Path.DirectorySeparatorChar);
-            if (separator <= 0)
-                return null;
-            string tail = relative[(separator + 1)..];
-            foreach (string folder in formatFolders)
-            {
-                string candidate = Path.Combine(folder, tail);
-                if (File.Exists(candidate))
-                    return candidate;
-            }
-            return null;
         }
     }
 }

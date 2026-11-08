@@ -154,6 +154,16 @@
 
                 <TextBlock x:Name="ITunesStatusText" Margin="0,8,0,0" Style="{StaticResource CaptionTextBlockStyle}"
                            TextWrapping="Wrap" Visibility="Collapsed" />
+
+                <!-- iPhone に入れる曲を取ってくる音源フォルダ（プレイリストの曲は、ここにある MP3 などに読み替える） -->
+                <controls:SettingsExpander x:Uid="Sync_ITunesFolders" Margin="0,8,0,0" IsExpanded="True">
+                    <controls:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE8B7;" />
+                    </controls:SettingsExpander.HeaderIcon>
+                    <controls:SettingsExpander.ItemsHeader>
+                        <StackPanel x:Name="ITunesFolderPanel" Margin="56,8,16,8" />
+                    </controls:SettingsExpander.ItemsHeader>
+                </controls:SettingsExpander>
             </StackPanel>
         </Grid>
     </shared:PageScrollHost>
