@@ -357,6 +357,15 @@ namespace MusicPlayer
         /// <summary>iTunes へ曲を追加したとき、取り込み完了を確かめる間隔（ミリ秒）。</summary>
         public const int ITunesAddPollMs = 100;
 
+        /// <summary>
+        /// iTunes の操作が「deleted」などで失敗したときに、取り直してやり直す回数（1 回の操作あたり）。
+        /// iCloud ミュージックライブラリがオンだと、書き換えの途中で iTunes の中のプレイリストが作り直され、古い参照が使えなくなるため。
+        /// </summary>
+        public const int ITunesRetryCount = 30;
+
+        /// <summary>やり直す前に待つ時間（ミリ秒）。iTunes の中の作り直しが終わるのを待つ。</summary>
+        public const int ITunesRetryDelayMs = 300;
+
         /// <summary>結果のお知らせに名前を並べる、入れられなかった曲の最大件数（多すぎると読めないため）。</summary>
         public const int ITunesSkippedPreviewCount = 5;
     }

@@ -972,4 +972,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   <data name="ITunes_FailedPlaylistsFormat" xml:space="preserve">
     <value>Playlists that could not be updated in iTunes: {0}</value>
   </data>
+  <data name="ITunes_PlaylistNotFoundFormat" xml:space="preserve">
+    <value>Playlist "{0}" was not found in iTunes</value>
+  </data>
 </root>
