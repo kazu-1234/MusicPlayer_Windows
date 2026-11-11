@@ -25,7 +25,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="PositionText" Text="0:00" VerticalAlignment="Center" MinWidth="40"
                        Style="{StaticResource CaptionTextBlockStyle}" />
-            <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" StepFrequency="0.1"
+            <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" StepFrequency="0.01"
                     IsEnabled="False" VerticalAlignment="Center"
                     ThumbToolTipValueConverter="{StaticResource TimeTooltipConverter}"
                     ValueChanged="SeekSlider_ValueChanged" />

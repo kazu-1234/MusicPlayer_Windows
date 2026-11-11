@@ -165,8 +165,20 @@ namespace MusicPlayer
 
         // ───────── 再生 ─────────
 
-        /// <summary>再生位置表示の更新間隔（ミリ秒）。短いほど滑らかだが CPU を使う。</summary>
+        /// <summary>
+        /// 実際の再生位置を MediaPlayer から読み直す間隔（ミリ秒）。時刻の文字もこの間隔で更新する。
+        /// シークバーのつまみは描画ごと（約 60fps）に、読んだ位置から経過時間で補間して動かす。
+        /// </summary>
         public const int PositionUpdateIntervalMs = 250;
+
+        /// <summary>
+        /// シークバーの補間位置と実際の再生位置の差がこの秒数以内なら、補間を続ける（実位置に合わせ直さない）。
+        /// 毎回合わせ直すと、読み取りの揺れでつまみが少し戻ってガタついて見えるため。シーク・曲替わりは差が大きいので合わせ直る。
+        /// </summary>
+        public const double SeekBarResyncThresholdSeconds = 0.3;
+
+        /// <summary>再生キューで、再生中の曲より前（上）に表示する曲の数（上へスクロールしたときだけ見える）。</summary>
+        public const int QueueHistoryCount = 30;
 
         /// <summary>「前へ」を押したとき、この秒数より進んでいたら曲の頭に戻す（それ未満なら前の曲へ）。</summary>
         public const double PreviousRestartThresholdSeconds = 3;

@@ -42,11 +42,25 @@ namespace MusicPlayer.Views
         /// <summary>ドラッグ開始時点のキュー（並べ替えが確定したら元に戻す履歴に積む）。</summary>
         private System.Collections.Generic.List<QueueSlot>? _dragSnapshot;
 
+        /// <summary>
+        /// 再生順の先頭のうち、表示していない部分（再生中より AppConfig.QueueHistoryCount 曲以上前の曲）。
+        /// 表示の行番号 + この件数 = 再生順の位置。並べ替え・元に戻すではこれを先頭に足して全体を渡す（隠れた曲を消さないため）。
+        /// </summary>
+        private System.Collections.Generic.List<QueueSlot> _hiddenHead = new();
+
+        /// <summary>最後に「表示の一番上」へスクロールした再生中アイテムの ID（曲が変わったときだけスクロールするため）。-1 = まだ。</summary>
+        private int _scrolledToId = -1;
+
+        /// <summary>キューの下に置く余白。最後の曲でも表示の一番上まで持ち上げられるようにする。</summary>
+        private readonly Border _queueFooter = new();
+
         public NowPlayingPage()
         {
             InitializeComponent();
             ArtHost.Width = ArtHost.Height = AppConfig.NowPlayingArtSize;
             QueueList.ItemsSource = _queue;
+            QueueList.Footer = _queueFooter;
+            QueueList.SizeChanged += (_, _) => UpdateFooterHeight();
             ArtistAlbum.LineMaxWidth = AppConfig.NowPlayingArtSize;
             ArtistAlbum.ArtistClick += track => LibraryNavigation.GoToArtist(Frame, track);
             ArtistAlbum.AlbumClick += track => LibraryNavigation.GoToAlbum(Frame, track);
@@ -58,7 +72,7 @@ namespace MusicPlayer.Views
             base.OnNavigatedTo(e);
             _state.Playback.CurrentTrackChanged += UpdateCurrent;
             _state.Playback.QueueChanged += UpdateQueue;
-            UpdateQueue();
+            // UpdateCurrent の中でキューの表示も作るので、ここでは 1 回だけ呼ぶ
             UpdateCurrent();
         }
 
@@ -78,18 +92,27 @@ namespace MusicPlayer.Views
                 _undoGeneration = _state.Playback.QueueGeneration;
             }
 
+            // 表示するのは「再生中より前は QueueHistoryCount 曲まで + 再生中 + その後ろ全部」。
+            // それより前の曲は _hiddenHead に持っておき、表示はしない
+            var slots = _state.Playback.QueueSlots;
+            int current = _state.Playback.CurrentPlayOrderIndex;
+            int start = current < 0 ? 0 : Math.Max(0, current - AppConfig.QueueHistoryCount);
+            _hiddenHead = slots.Take(start).ToList();
+            var visible = slots.Skip(start).ToList();
+
             // 全件作り直すと ListView が全行（とジャケット）を作り直して重いので、違うところだけ直す。
             // ドラッグ直後は表示がすでに新しい順序になっているので、ここでは何も起きない
-            var slots = _state.Playback.QueueSlots;
-            if (!ListDiff.SameOrder(_queue, slots, x => x.Slot.Id, x => x.Id))
-                ListDiff.ApplyOrder(_queue, slots.Select(s => new QueueEntry(s)).ToList(), x => x.Slot.Id);
+            if (!ListDiff.SameOrder(_queue, visible, x => x.Slot.Id, x => x.Id))
+                ListDiff.ApplyOrder(_queue, visible.Select(s => new QueueEntry(s)).ToList(), x => x.Slot.Id);
             EmptyText.Visibility = _queue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             SyncSelection();
         }
 
         // ───────── 並べ替え・元に戻す ─────────
 
-        private System.Collections.Generic.List<QueueSlot> CurrentSlots() => _queue.Select(x => x.Slot).ToList();
+        /// <summary>キュー全体（表示していない先頭部分 + 表示中の行）。並べ替え・元に戻すはいつも全体で扱う。</summary>
+        private System.Collections.Generic.List<QueueSlot> CurrentSlots() =>
+            _hiddenHead.Concat(_queue.Select(x => x.Slot)).ToList();
 
         private void QueueList_DragItemsStarting(object sender, DragItemsStartingEventArgs e) => _dragSnapshot = CurrentSlots();
 
@@ -130,7 +153,8 @@ namespace MusicPlayer.Views
             ArtistAlbum.Track = track;
             ArtImage.Source = null;
             AudioInfoList.ItemsSource = null;
-            SyncSelection();
+            // 曲が進むと表示する範囲（過去 30 曲 + 再生中以降）もずれるので、キューの表示を作り直す（中で選択・スクロールもする）
+            UpdateQueue();
 
             if (track == null)
                 return;
@@ -149,15 +173,42 @@ namespace MusicPlayer.Views
             AudioInfoList.ItemsSource = AudioInfoService.FormatLines(info);
         }
 
-        /// <summary>キューの中の再生中の行を選択状態にして、見える位置までスクロールする。</summary>
+        /// <summary>
+        /// キューの中の再生中の行を選択状態にする。再生中の曲が変わったとき（ページを開いたときも）だけ、
+        /// その行が表示の一番上に来るようにスクロールする（並べ替え・削除ではスクロール位置を動かさない）。
+        /// </summary>
         private void SyncSelection()
         {
-            int index = _state.Playback.CurrentPlayOrderIndex;
+            // 表示の行番号 = 再生順の位置 − 隠している先頭部分の件数
+            int index = _state.Playback.CurrentPlayOrderIndex - _hiddenHead.Count;
+            bool valid = index >= 0 && index < _queue.Count;
             _syncingSelection = true;
-            QueueList.SelectedIndex = index;
+            QueueList.SelectedIndex = valid ? index : -1;
             _syncingSelection = false;
-            if (index >= 0 && _queue.Count > index)
-                QueueList.ScrollIntoView(_queue[index]);
+            if (!valid)
+                return;
+
+            var entry = _queue[index];
+            if (entry.Slot.Id == _scrolledToId)
+                return;
+            _scrolledToId = entry.Slot.Id;
+            // 行の追加直後は並べ終わっていないことがあるので、レイアウトが済んでからスクロールする。
+            // Leading = 行の上端を表示の上端に合わせる（上の過去の曲はスクロールしたときだけ見える）
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (_queue.Contains(entry))
+                    QueueList.ScrollIntoView(entry, ScrollIntoViewAlignment.Leading);
+            });
+        }
+
+        /// <summary>
+        /// 下の余白を「リストの表示高さ − 1 行」にする。これで最後の曲も表示の一番上まで持ち上げられ、その下は余白になる。
+        /// 行の高さは TrackRowHeight（実際の行は余白込みでこれ以上）で引くので、余白は足りなくなることがない。
+        /// </summary>
+        private void UpdateFooterHeight()
+        {
+            double row = Application.Current.Resources.TryGetValue("TrackRowHeight", out object? value) && value is double h ? h : 0;
+            _queueFooter.Height = Math.Max(0, QueueList.ActualHeight - row);
         }
 
         private void QueueList_ItemClick(object sender, ItemClickEventArgs e)
@@ -166,7 +217,7 @@ namespace MusicPlayer.Views
                 return;
 
             if (e.ClickedItem is QueueEntry entry)
-                _state.Playback.JumpToPlayOrderIndex(_queue.IndexOf(entry));
+                _state.Playback.JumpToPlayOrderIndex(_hiddenHead.Count + _queue.IndexOf(entry));
         }
 
         /// <summary>キューの行のアーティスト名を押したら、そのアーティストのページへ。</summary>
@@ -182,7 +233,8 @@ namespace MusicPlayer.Views
             if ((e.OriginalSource as FrameworkElement)?.DataContext is not QueueEntry entry)
                 return;
 
-            int index = _queue.IndexOf(entry);
+            // 再生順の位置で渡す（表示していない先頭部分の件数を足す）
+            int index = _hiddenHead.Count + _queue.IndexOf(entry);
             var remove = new MenuFlyoutItem { Text = Strings.Get("Menu_RemoveFromQueue"), Icon = new FontIcon { Glyph = "" } };
             remove.Click += (_, _) =>
             {

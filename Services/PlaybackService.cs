@@ -224,7 +224,10 @@ namespace MusicPlayer.Services
             // シャッフル時に「全曲をシャッフル再生」なら先頭曲もランダムにする
             if (shuffle == true)
                 startIndex = Random.Shared.Next(tracks.Count);
-            _list.StartingItem = _list.Items[startIndex];
+            var startItem = _list.Items[startIndex];
+            if (_list.ShuffleEnabled)
+                PutFirstInShuffle(startItem);
+            _list.StartingItem = startItem;
 
             _player.Source = _list;
             _player.Play();
@@ -260,6 +263,25 @@ namespace MusicPlayer.Services
             CurrentTrackChanged?.Invoke();
             ModesChanged?.Invoke();
             QueueChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// シャッフルの再生順を「first を先頭、残りをランダム」にする。
+        /// MediaPlaybackList は曲を入れた時点で全体を勝手に混ぜるため、StartingItem だけ指定すると
+        /// 開始曲が混ぜた並びの途中〜末尾に来て、そこから後ろの数曲（末尾なら 1 曲）で再生が止まっていた
+        /// （検証: 10 曲中 9 番目に来た曲から始めると 2 曲で停止）。開始曲を先頭にすれば一覧の全曲が続けて流れる。
+        /// </summary>
+        private void PutFirstInShuffle(MediaPlaybackItem first)
+        {
+            var order = _list.Items.Where(i => !ReferenceEquals(i, first)).ToList();
+            // Fisher–Yates で偏りなく混ぜる
+            for (int i = order.Count - 1; i > 0; i--)
+            {
+                int j = Random.Shared.Next(i + 1);
+                (order[i], order[j]) = (order[j], order[i]);
+            }
+            order.Insert(0, first);
+            _list.SetShuffledItems(order);
         }
 
         /// <summary>新しい MediaPlaybackList を作って曲を入れ、今のリストと差し替える（古いリストのイベントは外す）。</summary>
