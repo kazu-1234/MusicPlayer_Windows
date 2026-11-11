@@ -61,6 +61,7 @@ namespace MusicPlayer.Views
             QueueList.ItemsSource = _queue;
             QueueList.Footer = _queueFooter;
             QueueList.SizeChanged += (_, _) => UpdateFooterHeight();
+            QueueList.Loaded += QueueList_Loaded;
             ArtistAlbum.LineMaxWidth = AppConfig.NowPlayingArtSize;
             ArtistAlbum.ArtistClick += track => LibraryNavigation.GoToArtist(Frame, track);
             ArtistAlbum.AlbumClick += track => LibraryNavigation.GoToAlbum(Frame, track);
@@ -192,8 +193,36 @@ namespace MusicPlayer.Views
             if (entry.Slot.Id == _scrolledToId)
                 return;
             _scrolledToId = entry.Slot.Id;
-            // 行の追加直後は並べ終わっていないことがあるので、レイアウトが済んでからスクロールする。
-            // Leading = 行の上端を表示の上端に合わせる（上の過去の曲はスクロールしたときだけ見える）
+
+            // ページを開いた直後はリストがまだ画面に載っておらず、ここでスクロールしても効かない
+            // （実機で、再生中が 6 曲目のとき 1 行分しか動かなかった）。載るまで待ってから行う
+            if (!QueueList.IsLoaded)
+            {
+                _pendingScroll = entry;
+                return;
+            }
+            ScrollToTop(entry);
+        }
+
+        /// <summary>リストが画面に載る前に頼まれたスクロール（Loaded で行う）。</summary>
+        private QueueEntry? _pendingScroll;
+
+        private void QueueList_Loaded(object sender, RoutedEventArgs e)
+        {
+            UpdateFooterHeight();
+            if (_pendingScroll is { } entry)
+            {
+                _pendingScroll = null;
+                ScrollToTop(entry);
+            }
+        }
+
+        /// <summary>
+        /// 行を表示の一番上に合わせる（Leading = 行の上端を表示の上端に。上の過去の曲はスクロールしたときだけ見える）。
+        /// 行の追加直後は並べ終わっていないことがあるので、レイアウトが済んでから（優先度 Low で）行う。
+        /// </summary>
+        private void ScrollToTop(QueueEntry entry)
+        {
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 if (_queue.Contains(entry))

@@ -25,7 +25,10 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="PositionText" Text="0:00" VerticalAlignment="Center" MinWidth="40"
                        Style="{StaticResource CaptionTextBlockStyle}" />
+            <!-- UseLayoutRounding="False": つまみの位置をピクセル単位に丸めない。丸めると 1 曲 3〜4 分ではつまみが
+                 0.2 秒前後ごとに 1〜2 ピクセルずつ跳んでカクついて見えるため、小数の位置のまま描いて連続的に動かす -->
             <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" StepFrequency="0.01"
+                    UseLayoutRounding="False"
                     IsEnabled="False" VerticalAlignment="Center"
                     ThumbToolTipValueConverter="{StaticResource TimeTooltipConverter}"
                     ValueChanged="SeekSlider_ValueChanged" />
