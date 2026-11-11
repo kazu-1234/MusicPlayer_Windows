@@ -101,8 +101,16 @@
                        VerticalAlignment="Stretch"
                        HorizontalContentAlignment="Stretch"
                        VerticalContentAlignment="Stretch">
+                    <!-- 画面切り替えのアニメーション。切り替え方を指定しない移動（アルバム・アーティストの詳細、戻る／進む）も、
+                         設定・ライブラリと同じ「下から入る」動きにそろえる。指定した移動（起動時の復元など）はその指定が優先される -->
                     <Frame.ContentTransitions>
-                        <TransitionCollection />
+                        <TransitionCollection>
+                            <NavigationThemeTransition>
+                                <NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                                    <EntranceNavigationTransitionInfo />
+                                </NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                            </NavigationThemeTransition>
+                        </TransitionCollection>
                     </Frame.ContentTransitions>
                 </Frame>
             </NavigationView.Content>

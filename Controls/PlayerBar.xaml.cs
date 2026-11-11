@@ -30,21 +30,28 @@ namespace MusicPlayer.Controls
         /// <summary>つまみをドラッグ中（離したときにまとめてシークする）。</summary>
         private bool _seekDragging;
 
-        // ── シークバーの補間 ──
-        // MediaPlayer の位置を 250ms ごとに読むだけだと、つまみが飛び飛びに動いてカクついて見える。
-        // そこで「最後に基準にした位置 + その後の経過時間」を描画ごとに計算して、つまみを連続的に動かす。
+        // ── シークバーの見た目 ──
+        // つまみと塗りは SmoothSeekOverlay が描画側（Composition）のアニメーションで動かす。
+        // ここでは「基準にした位置（_anchorSeconds）と、その時点からの経過時間」で今の位置を推定し、
+        // 250ms ごとに読む実際の位置と大きくずれたときだけ、アニメーションを作り直す。
 
-        /// <summary>補間の基準にした再生位置（秒）。</summary>
+        /// <summary>基準にした再生位置（秒）。</summary>
         private double _anchorSeconds;
 
-        /// <summary>基準にした時点からの経過時間を測る。一時停止中は描画ごとに 0 に戻して進めない。</summary>
+        /// <summary>基準にした時点からの経過時間を測る。</summary>
         private readonly Stopwatch _sinceAnchor = new();
 
-        /// <summary>再生中か（描画ごとに MediaPlayer へ問い合わせないよう、状態変化のイベントで覚えておく）。</summary>
+        /// <summary>再生中か（状態変化のイベントで覚えておく）。</summary>
         private bool _isPlaying;
 
-        /// <summary>描画ごとの更新（CompositionTarget.Rendering）を購読中か。</summary>
-        private bool _renderingHooked;
+        /// <summary>シークバーの塗り・つまみを描く部品。</summary>
+        private readonly SmoothSeekOverlay _seekOverlay;
+
+        /// <summary>アニメーションを作ったときの曲の長さ（秒）。長さが分かった・変わったら作り直す。</summary>
+        private double _overlayDuration = -1;
+
+        /// <summary>マウスがシークバーの上にあるか・押しているか（つまみの見た目を変える）。</summary>
+        private bool _seekPointerOver;
 
         /// <summary>ミュート前の音量（ミュート解除で戻す）。</summary>
         private double _volumeBeforeMute = AppConfig.DefaultVolume;
@@ -75,11 +82,32 @@ namespace MusicPlayer.Controls
             ArtistAlbum.ArtistClick += track => ArtistRequested?.Invoke(track);
             ArtistAlbum.AlbumClick += track => AlbumRequested?.Invoke(track);
 
+            _seekOverlay = new SmoothSeekOverlay(SeekSlider, SeekOverlay, SeekFill, SeekThumb, SeekThumbInner);
+
             // Slider は内部でポインター操作を処理済み（Handled）にするため、handledEventsToo で受け取る
-            SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _seekDragging = true), true);
+            SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) =>
+            {
+                _seekDragging = true;
+                _seekOverlay.SetPointerState(over: true, pressed: true);
+            }), true);
             SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => EndSeekDrag()), true);
             SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndSeekDrag()), true);
+            // 重ねたつまみは Slider の見た目の変化を受けないので、マウスが乗ったときの拡大はここで行う
+            SeekSlider.AddHandler(PointerEnteredEvent, new PointerEventHandler((_, _) => SetSeekPointerOver(true)), true);
+            SeekSlider.AddHandler(PointerExitedEvent, new PointerEventHandler((_, _) => SetSeekPointerOver(false)), true);
+            SeekSlider.IsEnabledChanged += (_, _) => UpdateSeekOverlayEnabled();
+            UpdateSeekOverlayEnabled();
         }
+
+        private void SetSeekPointerOver(bool over)
+        {
+            _seekPointerOver = over;
+            _seekOverlay.SetPointerState(over, pressed: _seekDragging);
+        }
+
+        /// <summary>曲が無い（シークバーが押せない）ときは、重ねた塗り・つまみを薄くする（Slider の無効表示に合わせる）。</summary>
+        private void UpdateSeekOverlayEnabled() =>
+            SeekOverlay.Opacity = SeekSlider.IsEnabled ? 1 : AppConfig.SeekOverlayDisabledOpacity;
 
         /// <summary>
         /// Windows 11 メディア プレーヤーの下部バーと同じ寸法にする。
@@ -130,23 +158,12 @@ namespace MusicPlayer.Controls
             UpdateModes();
             UpdateVolumeIcon();
             _positionTimer.Start();
-            if (!_renderingHooked)
-            {
-                CompositionTarget.Rendering += CompositionTarget_Rendering;
-                _renderingHooked = true;
-            }
         }
 
         /// <summary>ウィンドウを閉じたときにイベントを外す（古いウィンドウを参照し続けないため）。</summary>
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
             _positionTimer.Stop();
-            // Rendering は static イベントなので、外さないと閉じたウィンドウの再生バーが残り続ける
-            if (_renderingHooked)
-            {
-                CompositionTarget.Rendering -= CompositionTarget_Rendering;
-                _renderingHooked = false;
-            }
             if (_playback == null)
                 return;
 
@@ -202,7 +219,8 @@ namespace MusicPlayer.Controls
         }
 
         /// <summary>
-        /// タイマー（PositionUpdateIntervalMs ごと）で実際の再生位置を読み、補間の基準と時刻の文字を更新する。
+        /// タイマー（PositionUpdateIntervalMs ごと）で実際の再生位置を読み、時刻の文字と Slider の値（読み上げ・ツールチップ用）を更新する。
+        /// 推定の位置と実際の位置が大きくずれた・曲の長さが変わったときだけ、塗り・つまみのアニメーションを作り直す。
         /// </summary>
         /// <param name="forceAnchor">true なら差が小さくても実際の位置を基準にし直す（再生・一時停止の切り替え時）。</param>
         private void UpdatePosition(bool forceAnchor = false)
@@ -213,15 +231,19 @@ namespace MusicPlayer.Controls
             double duration = _playback.Duration.TotalSeconds;
             double actual = Math.Min(_playback.Position.TotalSeconds, duration);
 
-            // 補間した位置と実際の位置がほぼ合っていれば補間を続ける（読み取りの揺れで後戻りさせない）。
-            // 一時停止中・シーク・曲替わりなどで差が開いたら、実際の位置に合わせ直す
-            if (forceAnchor || !_isPlaying || Math.Abs(actual - InterpolatedSeconds()) > AppConfig.SeekBarResyncThresholdSeconds)
+            // 推定と実際がほぼ合っていればアニメーションをそのまま続ける（読み取りの揺れで作り直さない）。
+            // 一時停止中・シーク・曲替わりなどで差が開いたら、実際の位置から作り直す
+            bool reanchor = forceAnchor || !_isPlaying
+                || Math.Abs(actual - EstimatedSeconds()) > AppConfig.SeekBarResyncThresholdSeconds;
+            if (reanchor)
             {
                 _anchorSeconds = actual;
                 _sinceAnchor.Restart();
             }
+            if (reanchor || duration != _overlayDuration)
+                ApplySeekOverlay(duration);
 
-            double shown = Math.Clamp(InterpolatedSeconds(), 0, Math.Max(0, duration));
+            double shown = Math.Clamp(EstimatedSeconds(), 0, Math.Max(0, duration));
             _updatingSlider = true;
             SeekSlider.Maximum = Math.Max(1, duration);
             SeekSlider.Value = shown;
@@ -232,28 +254,26 @@ namespace MusicPlayer.Controls
         }
 
         /// <summary>今の再生位置の推定（秒）。再生中は基準位置に経過時間を足す。</summary>
-        private double InterpolatedSeconds() =>
+        private double EstimatedSeconds() =>
             _isPlaying ? _anchorSeconds + _sinceAnchor.Elapsed.TotalSeconds : _anchorSeconds;
 
         /// <summary>
-        /// 画面の描画ごと（約 60fps）に呼ばれる。再生中だけ、補間した位置でつまみを動かす。
-        /// 値の計算だけで MediaPlayer には触らないので軽い。
+        /// 塗り・つまみのアニメーションを、基準の位置から作り直す。再生中は曲の終わりまで一定の速さで進ませ、
+        /// 止まっているときはその位置で止める。
         /// </summary>
-        private void CompositionTarget_Rendering(object? sender, object e)
+        private void ApplySeekOverlay(double duration)
         {
-            if (_playback == null || _seekDragging || !SeekSlider.IsEnabled)
-                return;
-
-            if (!_isPlaying)
+            _overlayDuration = duration;
+            if (duration <= 0)
             {
-                // 一時停止中は経過時間を数えない（再開した瞬間に止まっていた分だけ先へ飛ばないように）
-                _sinceAnchor.Restart();
+                _seekOverlay.Hold(0);
                 return;
             }
-
-            _updatingSlider = true;
-            SeekSlider.Value = Math.Clamp(InterpolatedSeconds(), 0, SeekSlider.Maximum);
-            _updatingSlider = false;
+            double fraction = _anchorSeconds / duration;
+            if (_isPlaying && !_seekDragging)
+                _seekOverlay.Play(fraction, TimeSpan.FromSeconds(Math.Max(0, duration - _anchorSeconds)));
+            else
+                _seekOverlay.Hold(fraction);
         }
 
         private void SeekSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -262,13 +282,16 @@ namespace MusicPlayer.Controls
                 return;
 
             PositionText.Text = Track.FormatDuration(e.NewValue);
-            // ドラッグ中は離したときにシークする（ドラッグ中に何十回もシークすると音が途切れるため）
-            if (!_seekDragging)
+            // ドラッグ中は離したときにシークする（ドラッグ中に何十回もシークすると音が途切れるため）。
+            // その間、重ねたつまみはドラッグしている位置に止めて表示する
+            if (_seekDragging)
+                _seekOverlay.Hold(SeekSlider.Maximum > 0 ? e.NewValue / SeekSlider.Maximum : 0);
+            else
                 SeekTo(e.NewValue);
         }
 
         /// <summary>
-        /// シークして、補間の基準もシーク先にする（基準が古いままだと、次にタイマーで読み直すまで
+        /// シークして、基準もシーク先にしてアニメーションを作り直す（基準が古いままだと、次にタイマーで読み直すまで
         /// つまみが元の位置へ一瞬戻って見えるため）。
         /// </summary>
         private void SeekTo(double seconds)
@@ -276,6 +299,7 @@ namespace MusicPlayer.Controls
             _playback?.Seek(TimeSpan.FromSeconds(seconds));
             _anchorSeconds = seconds;
             _sinceAnchor.Restart();
+            ApplySeekOverlay(_playback?.Duration.TotalSeconds ?? 0);
         }
 
         private void EndSeekDrag()
@@ -284,6 +308,7 @@ namespace MusicPlayer.Controls
                 return;
 
             _seekDragging = false;
+            _seekOverlay.SetPointerState(_seekPointerOver, pressed: false);
             SeekTo(SeekSlider.Value);
         }
 

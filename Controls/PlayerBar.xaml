@@ -25,13 +25,39 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="PositionText" Text="0:00" VerticalAlignment="Center" MinWidth="40"
                        Style="{StaticResource CaptionTextBlockStyle}" />
-            <!-- UseLayoutRounding="False": つまみの位置をピクセル単位に丸めない。丸めると 1 曲 3〜4 分ではつまみが
-                 0.2 秒前後ごとに 1〜2 ピクセルずつ跳んでカクついて見えるため、小数の位置のまま描いて連続的に動かす -->
-            <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" StepFrequency="0.01"
-                    UseLayoutRounding="False"
-                    IsEnabled="False" VerticalAlignment="Center"
-                    ThumbToolTipValueConverter="{StaticResource TimeTooltipConverter}"
-                    ValueChanged="SeekSlider_ValueChanged" />
+            <Grid Grid.Column="1" VerticalAlignment="Center">
+                <!-- 操作（クリック・ドラッグ・ツールチップ・読み上げ）を受け持つ本物の Slider。
+                     塗りとつまみは透明にして、上に重ねた部品（SeekOverlay）で描く。線（灰色の部分）は Slider のものをそのまま見せる -->
+                <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" StepFrequency="0.01"
+                        IsEnabled="False" VerticalAlignment="Center"
+                        ThumbToolTipValueConverter="{StaticResource TimeTooltipConverter}"
+                        ValueChanged="SeekSlider_ValueChanged">
+                    <Slider.Resources>
+                        <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderThumbBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderThumbBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderOuterThumbBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="Transparent" />
+                    </Slider.Resources>
+                </Slider>
+                <!-- 見た目だけの塗りとつまみ。位置は描画側（Composition）のアニメーションで動かすので、144Hz でもなめらかに進む。
+                     マウスは下の Slider に通す（IsHitTestVisible=False）。寸法はコードで Slider の部品に合わせる -->
+                <Grid x:Name="SeekOverlay" IsHitTestVisible="False" Opacity="0">
+                    <Rectangle x:Name="SeekFill" HorizontalAlignment="Left" VerticalAlignment="Top" RadiusX="2" RadiusY="2"
+                               Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                    <Grid x:Name="SeekThumb" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Ellipse Fill="{ThemeResource ControlSolidFillColorDefaultBrush}"
+                                 Stroke="{ThemeResource ControlElevationBorderBrush}" StrokeThickness="1" />
+                        <Ellipse x:Name="SeekThumbInner" Width="12" Height="12"
+                                 Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                    </Grid>
+                </Grid>
+            </Grid>
             <TextBlock x:Name="DurationText" Grid.Column="2" Text="0:00" VerticalAlignment="Center" MinWidth="40"
                        TextAlignment="Right" Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>

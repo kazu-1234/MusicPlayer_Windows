@@ -4,7 +4,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:MusicPlayer.Models"
     xmlns:controls="using:MusicPlayer.Controls"
-    xmlns:local="using:MusicPlayer.Views">
+    xmlns:local="using:MusicPlayer.Views"
+    NavigationCacheMode="Required">
+    <!-- NavigationCacheMode=Required: 開くたびにページを作り直さず使い回す（キューやジャケットを読み直して一瞬空になるのを防ぐ） -->
     <Grid Margin="{StaticResource ListPageMargin}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -24,8 +26,12 @@
                     <Border Style="{StaticResource ArtPlaceholderBorderStyle}" CornerRadius="10">
                         <FontIcon Glyph="&#xEC4F;" FontSize="72" Opacity="0.5" />
                     </Border>
+                    <!-- 曲が変わったら、前のジャケット（ArtImageBack）の上に新しいジャケット（ArtImage）を重ねてふわっと切り替える -->
                     <Border CornerRadius="10">
-                        <Image x:Name="ArtImage" Stretch="UniformToFill" />
+                        <Grid>
+                            <Image x:Name="ArtImageBack" Stretch="UniformToFill" />
+                            <Image x:Name="ArtImage" Stretch="UniformToFill" ImageOpened="ArtImage_ImageOpened" ImageFailed="ArtImage_ImageFailed" />
+                        </Grid>
                     </Border>
                 </Grid>
                 <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,12,0,0"
@@ -51,14 +57,16 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock x:Uid="NowPlaying_Queue" Style="{StaticResource SectionHeaderStyle}" />
-                <!-- ドラッグで並べ替え（再生中の曲は途切れない）。Ctrl+Z / Ctrl+Y で元に戻す・やり直し -->
-                <ListView x:Name="QueueList" ItemContainerStyle="{StaticResource TrackListItemStyle}" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
-                          ItemClick="QueueList_ItemClick" RightTapped="QueueList_RightTapped"
+                <!-- ドラッグで並べ替え（再生中の曲は途切れない）。Ctrl+Z / Ctrl+Y で元に戻す・やり直し。
+                     ほかの曲の再生はダブルクリック（1 クリックは選択だけ。プレイリスト画面と同じ） -->
+                <ListView x:Name="QueueList" ItemContainerStyle="{StaticResource TrackListItemStyle}" Grid.Row="1" SelectionMode="Single"
+                          IsDoubleTapEnabled="True" DoubleTapped="QueueList_DoubleTapped" RightTapped="QueueList_RightTapped"
                           CanReorderItems="True" CanDragItems="True" AllowDrop="True"
                           DragItemsStarting="QueueList_DragItemsStarting" DragItemsCompleted="QueueList_DragItemsCompleted">
                     <ListView.ItemsPanel>
                         <ItemsPanelTemplate>
                             <!-- KeepScrollOffset: 並べ替えで項目が動いてもスクロール位置を変えない（既定だと少し下へずれる） -->
+                            <!-- 曲が進んで上の古い曲を外すときだけ、コードで KeepItemsInView に切り替える（見えている行を動かさない） -->
                             <ItemsStackPanel ItemsUpdatingScrollMode="KeepScrollOffset" />
                         </ItemsPanelTemplate>
                     </ListView.ItemsPanel>

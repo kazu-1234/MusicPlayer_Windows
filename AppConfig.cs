@@ -167,18 +167,35 @@ namespace MusicPlayer
 
         /// <summary>
         /// 実際の再生位置を MediaPlayer から読み直す間隔（ミリ秒）。時刻の文字もこの間隔で更新する。
-        /// シークバーのつまみは描画ごと（約 60fps）に、読んだ位置から経過時間で補間して動かす。
+        /// シークバーの塗り・つまみは、描画側（Composition）のアニメーションがモニターの描画ごとに動かす（SmoothSeekOverlay）。
         /// </summary>
         public const int PositionUpdateIntervalMs = 250;
 
         /// <summary>
-        /// シークバーの補間位置と実際の再生位置の差がこの秒数以内なら、補間を続ける（実位置に合わせ直さない）。
-        /// 毎回合わせ直すと、読み取りの揺れでつまみが少し戻ってガタついて見えるため。シーク・曲替わりは差が大きいので合わせ直る。
+        /// シークバーのアニメーションの推定位置と実際の再生位置の差がこの秒数以内なら、アニメーションをそのまま続ける。
+        /// 毎回作り直すと、読み取りの揺れでつまみが少し戻ってガタついて見えるため。シーク・曲替わりは差が大きいので作り直る。
         /// </summary>
         public const double SeekBarResyncThresholdSeconds = 0.3;
 
+        /// <summary>シークバーのつまみの内側の丸の大きさ（倍率）: ふだん・マウスが乗ったとき・押したとき。Windows 標準の Slider に合わせた値。</summary>
+        public const float SeekThumbInnerScaleNormal = 0.86f;
+        public const float SeekThumbInnerScaleOver = 1.167f;
+        public const float SeekThumbInnerScalePressed = 0.71f;
+
+        /// <summary>シークバーのつまみの内側の丸が大きさを変えるアニメーションの長さ（ミリ秒）。</summary>
+        public const int SeekThumbScaleAnimationMs = 120;
+
+        /// <summary>曲が無い（シークバーが押せない）ときの、塗り・つまみの濃さ（0〜1）。</summary>
+        public const double SeekOverlayDisabledOpacity = 0.4;
+
         /// <summary>再生キューで、再生中の曲より前（上）に表示する曲の数（上へスクロールしたときだけ見える）。</summary>
         public const int QueueHistoryCount = 30;
+
+        /// <summary>再生キューの並べ替え・追加・削除で、行が新しい位置へ動くアニメーションの長さ（ミリ秒）。</summary>
+        public const int QueueMoveAnimationMs = 300;
+
+        /// <summary>再生中画面で、曲が変わったときにジャケットを入れ替えるフェードの長さ（ミリ秒）。</summary>
+        public const int ArtCrossfadeMs = 220;
 
         /// <summary>「前へ」を押したとき、この秒数より進んでいたら曲の頭に戻す（それ未満なら前の曲へ）。</summary>
         public const double PreviousRestartThresholdSeconds = 3;

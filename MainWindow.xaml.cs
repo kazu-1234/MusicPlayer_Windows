@@ -99,7 +99,11 @@ namespace MusicPlayer
         private void NavView_Collapsed(NavigationView sender, NavigationViewItemCollapsedEventArgs args) =>
             SaveNavExpanded(args.CollapsedItemContainer, false);
 
-        /// <summary>「プレイリスト」「編集」が開閉されたら、その状態を保存する（次の起動で同じ開閉にするため）。</summary>
+        /// <summary>
+        /// 「プレイリスト」「編集」が開閉されたら、その状態を覚える（次の起動で同じ開閉にするため）。
+        /// ファイルへの保存は終了時（AppRuntime の終了処理）にまとめて行う。設定ファイルは前回のキュー（数百曲のパス）も含んで大きく、
+        /// 開閉のたびに UI スレッドで書き出すと、開閉のアニメーションが一瞬止まる原因になるため。
+        /// </summary>
         private void SaveNavExpanded(NavigationViewItemBase? item, bool expanded)
         {
             var settings = _runtime.Settings;
@@ -115,11 +119,6 @@ namespace MusicPlayer
                     return;
                 settings.NavEditExpanded = expanded;
             }
-            else
-            {
-                return;
-            }
-            settings.Save();
         }
 
         // ───────── タスクバーのプレビューのボタン（前へ／再生・一時停止／次へ） ─────────
@@ -397,8 +396,9 @@ namespace MusicPlayer
             if (tag.StartsWith(PlaylistTagPrefix, StringComparison.Ordinal))
             {
                 string path = tag[PlaylistTagPrefix.Length..];
+                // 設定・ライブラリなどと同じ切り替えアニメーションにそろえる（以前はプレイリストだけアニメーションなしだった）
                 if (!IsShowingPlaylist(path))
-                    ContentFrame.Navigate(typeof(PlaylistDetailPage), path, new SuppressNavigationTransitionInfo());
+                    ContentFrame.Navigate(typeof(PlaylistDetailPage), path, new EntranceNavigationTransitionInfo());
                 return;
             }
 
@@ -488,7 +488,7 @@ namespace MusicPlayer
                     return;
                 string? path = await playlists.CreateAsync(name, PickerHelper.PickFolderAsync);
                 if (path != null)
-                    ContentFrame.Navigate(typeof(PlaylistDetailPage), path, new SuppressNavigationTransitionInfo());
+                    ContentFrame.Navigate(typeof(PlaylistDetailPage), path, new EntranceNavigationTransitionInfo());
             }, RootGrid.XamlRoot, "nav-new-playlist");
 
             var openFolder = new MenuFlyoutItem { Text = Strings.Get("Playlist_OpenFolder/Text"), Icon = new FontIcon { Glyph = "\uE838" } };
