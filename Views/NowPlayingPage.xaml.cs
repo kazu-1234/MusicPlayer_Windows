@@ -83,6 +83,7 @@ namespace MusicPlayer.Views
             _state.Playback.QueueChanged += OnQueueChanged;
             // ページは使い回すので、開くたびに「再生中の曲を一番上」に合わせ直す（前に開いたときのスクロール位置は使わない）
             _scrolledToId = -1;
+            _lastShuffle = _state.Playback.Shuffle;
             UpdateCurrent();
         }
 
@@ -93,8 +94,44 @@ namespace MusicPlayer.Views
             _state.Playback.QueueChanged -= OnQueueChanged;
         }
 
+        /// <summary>前回キューを表示したときのシャッフルの ON/OFF（切り替わったかを見分けるため）。</summary>
+        private bool _lastShuffle;
+
         /// <summary>キューの中身が変わった（並べ替え・追加・削除・シャッフル切り替え・別の一覧で再生）。</summary>
-        private void OnQueueChanged() => UpdateQueue(trackChanged: false);
+        private void OnQueueChanged()
+        {
+            bool shuffleChanged = _lastShuffle != _state.Playback.Shuffle;
+            _lastShuffle = _state.Playback.Shuffle;
+            UpdateQueue(trackChanged: false);
+
+            // シャッフルを切り替えると全体が並び直り、再生中の行が画面の外へ行くことがある（ON にすると再生中の曲が先頭に来る）。
+            // そのときだけ、再生中の行が一番上に来るまでなめらかにスクロールする。
+            // ドラッグなど自分で並べ替えたときは、見ている位置を動かさない
+            if (shuffleChanged)
+            {
+                // 行が新しい位置へ動くアニメーションの間は、行が「元の位置」に描かれていて正しい目標が測れない
+                // （実機で、再生中の行がもう一番上にあると見なされてスクロールしなかった）。動き終わってからスクロールする
+                _followTimer ??= CreateFollowTimer();
+                _followTimer.Stop();
+                _followTimer.Start();
+            }
+        }
+
+        /// <summary>シャッフル切り替えの後、行の移動が終わってから再生中の行へスクロールするためのタイマー。</summary>
+        private Microsoft.UI.Dispatching.DispatcherQueueTimer? _followTimer;
+
+        private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateFollowTimer()
+        {
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(AppConfig.QueueMoveAnimationMs + AppConfig.QueueFollowAfterMoveMarginMs);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
+            {
+                _scrolledToId = -1;
+                SyncSelection(animate: true);
+            };
+            return timer;
+        }
 
         /// <summary>
         /// キューの表示を今の再生順に合わせる。

@@ -379,13 +379,18 @@ namespace MusicPlayer
             // 「プレイリスト」「編集」自体はページを持たない。押したら子項目の開閉だけを切り替える
             if (ReferenceEquals(args.InvokedItemContainer, NavItemPlaylists) || ReferenceEquals(args.InvokedItemContainer, NavItemEdit))
             {
-                // NavigationView は ItemInvoked を出した「後」に、子を持つ項目の開閉を自分でも反転する。
-                // ここで直接反転すると二重反転で元に戻ってしまう（三角マークでしか開閉できなかった原因）。
-                // そこで押した時点の逆を目標として覚え、既定処理が終わった後（次の UI 処理）に確定させる。
-                // 既定処理が反転してもしなくても、1 回押す = 1 回開閉 になる
+                // NavigationView は ItemInvoked を出した後に、子を持つ項目の開閉を自分でも反転することがある（しないこともある）。
+                // 以前は「押した時点の逆」を後から必ず設定していたが、既定の反転と順番が入れ替わると
+                // 開く→閉じるが続けて起きて、一瞬消えて元に戻る（開閉できない・点滅する）ことがあった。
+                // そこで既定の処理がすべて終わった後（優先度 Low）に状態を確かめ、まだ変わっていないときだけ自分で反転する。
+                // これで二重に反転することはなく、1 回押す = 1 回開閉 になる
                 var group = (NavigationViewItem)args.InvokedItemContainer;
-                bool target = !group.IsExpanded;
-                DispatcherQueue.TryEnqueue(() => group.IsExpanded = target);
+                bool before = group.IsExpanded;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (group.IsExpanded == before)
+                        group.IsExpanded = !before;
+                });
                 return;
             }
 

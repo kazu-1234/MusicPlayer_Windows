@@ -104,7 +104,30 @@ namespace MusicPlayer.Views
                 // 行の上端の、表示枠からの位置 + 今のスクロール量 = スクロールの目標位置
                 double y = container.TransformToVisual(viewer).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
                 double target = Math.Clamp(viewer.VerticalOffset + y, 0, viewer.ScrollableHeight);
-                viewer.ChangeView(null, target, null, disableAnimation: false);
+
+                // 並べ替えの直後などは、計算した目標が数行ずれることが実機であった（シャッフル切り替えで約 2 行手前で止まった）。
+                // スクロールが止まったら行の実際の位置を測り、ずれていればもう一度だけなめらかに合わせ直す
+                bool corrected = false;
+                void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+                {
+                    if (e.IsIntermediate)
+                        return; // まだ動いている途中
+                    if (corrected || list.ContainerFromItem(item) is not UIElement placed)
+                    {
+                        viewer.ViewChanged -= OnViewChanged;
+                        return;
+                    }
+                    corrected = true;
+                    double rest = placed.TransformToVisual(viewer).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                    if (Math.Abs(rest) > 0.5)
+                        viewer.ChangeView(null, Math.Clamp(viewer.VerticalOffset + rest, 0, viewer.ScrollableHeight), null, disableAnimation: false);
+                    else
+                        viewer.ViewChanged -= OnViewChanged;
+                }
+                viewer.ViewChanged += OnViewChanged;
+                // 目標が今の位置と同じならスクロールは起きず ViewChanged も来ないので、その場合は登録を外す
+                if (!viewer.ChangeView(null, target, null, disableAnimation: false) || Math.Abs(target - viewer.VerticalOffset) < 0.5)
+                    viewer.ViewChanged -= OnViewChanged;
                 return;
             }
             list.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);

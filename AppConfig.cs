@@ -194,6 +194,12 @@ namespace MusicPlayer
         /// <summary>再生キューの並べ替え・追加・削除で、行が新しい位置へ動くアニメーションの長さ（ミリ秒）。</summary>
         public const int QueueMoveAnimationMs = 300;
 
+        /// <summary>
+        /// シャッフル切り替えで行が動き終わってから、再生中の行へスクロールを始めるまでの余裕（ミリ秒）。
+        /// 行の移動アニメーション（QueueMoveAnimationMs）が終わる前に位置を測ると、目標がずれるため。
+        /// </summary>
+        public const int QueueFollowAfterMoveMarginMs = 50;
+
         /// <summary>再生中画面で、曲が変わったときにジャケットを入れ替えるフェードの長さ（ミリ秒）。</summary>
         public const int ArtCrossfadeMs = 220;
 
