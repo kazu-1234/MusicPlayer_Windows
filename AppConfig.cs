@@ -157,6 +157,9 @@ namespace MusicPlayer
         /// <summary>プレイリストの自動保存で、最後の変更からこの時間（ミリ秒）待って保存する（連続操作を 1 回の保存にまとめる）。</summary>
         public const int PlaylistAutoSaveDelayMs = 800;
 
+        /// <summary>サイドバーのプレイリストを押したまま、これだけ（DIP）動かしたらドラッグを始める（クリックと区別するため）。</summary>
+        public const double PlaylistNavDragThreshold = 8;
+
         /// <summary>プレイリストを保存する直前の内容を残すフォルダ（この下にプレイリストごとのフォルダを作る）。</summary>
         public static string PlaylistBackupFolder => Path.Combine(AppDataFolder, "playlist-backup");
 

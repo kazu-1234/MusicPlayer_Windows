@@ -198,9 +198,13 @@ namespace MusicPlayer
                     Icon = new FontIcon { Glyph = "" }
                 };
                 navItem.RightTapped += PlaylistNavItem_RightTapped;
-                // ドラッグで並べ替えられるようにする（落とした位置の前後に入れる）
-                navItem.CanDrag = true;
+                // ドラッグで並べ替えられるようにする（落とした位置の前後に入れる）。
+                // サイドバーの項目は押した時点でポインターを中の部品が捕まえるため、CanDrag だけではドラッグが始まらない。
+                // そこで、処理済みの押下・移動も受け取り（handledEventsToo = true）、一定距離動いたらコードからドラッグを始める
                 navItem.AllowDrop = true;
+                navItem.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(PlaylistNavItem_PointerPressed), true);
+                navItem.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(PlaylistNavItem_PointerMoved), true);
+                navItem.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _pressedPlaylistNavItem = null), true);
                 navItem.DragStarting += PlaylistNavItem_DragStarting;
                 navItem.DragOver += PlaylistNavItem_DragOver;
                 navItem.Drop += PlaylistNavItem_Drop;
@@ -232,6 +236,39 @@ namespace MusicPlayer
 
         /// <summary>ドラッグ中のプレイリストの項目（このアプリの中で始めたドラッグだけ受け付けるため）。</summary>
         private NavigationViewItem? _draggingPlaylistNavItem;
+
+        /// <summary>左ボタンで押したプレイリストの項目と、押した位置（ウィンドウ内の座標）。動いた距離でドラッグを始めるかを決める。</summary>
+        private NavigationViewItem? _pressedPlaylistNavItem;
+        private Windows.Foundation.Point _playlistNavPressPoint;
+
+        /// <summary>左ボタンで押したときだけ、押した項目と位置を覚える（右ボタンは右クリックメニューに任せる）。</summary>
+        private void PlaylistNavItem_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            var point = e.GetCurrentPoint(null);
+            _pressedPlaylistNavItem = point.Properties.IsLeftButtonPressed ? sender as NavigationViewItem : null;
+            _playlistNavPressPoint = point.Position;
+        }
+
+        /// <summary>押したまま AppConfig.PlaylistNavDragThreshold 以上動いたら、その項目のドラッグを始める（クリックとの区別）。</summary>
+        private void PlaylistNavItem_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            if (_pressedPlaylistNavItem == null || !ReferenceEquals(sender, _pressedPlaylistNavItem))
+                return;
+            var point = e.GetCurrentPoint(null);
+            if (!point.Properties.IsLeftButtonPressed)
+            {
+                _pressedPlaylistNavItem = null;
+                return;
+            }
+            double dx = point.Position.X - _playlistNavPressPoint.X, dy = point.Position.Y - _playlistNavPressPoint.Y;
+            if (Math.Sqrt(dx * dx + dy * dy) < AppConfig.PlaylistNavDragThreshold)
+                return;
+
+            var item = _pressedPlaylistNavItem;
+            _pressedPlaylistNavItem = null;
+            // StartDragAsync は DragStarting を起こしてからドラッグを始める（終わるまで待たない）
+            _ = item.StartDragAsync(e.GetCurrentPoint(item));
+        }
 
         private void PlaylistNavItem_DragStarting(UIElement sender, DragStartingEventArgs args)
         {
