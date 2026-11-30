@@ -313,6 +313,26 @@ namespace MusicPlayer
         /// <summary>タグ編集の「オンラインで取得」で表示する候補の最大数。</summary>
         public const int OnlineLookupMaxCandidates = 15;
 
+        /// <summary>
+        /// タグの書き込みが「別のプロセスが使用中」で失敗したときに、やり直す回数と間隔（ミリ秒）。
+        /// 再生側でファイルを手放した直後は、閉じる処理が少し遅れて終わることがあるため。
+        /// </summary>
+        public const int TagWriteRetryCount = 5;
+        public const int TagWriteRetryDelayMs = 200;
+
+        /// <summary>
+        /// タグの保存で再生中の曲のファイルを手放したあと、曲を開き直して元の位置へ戻すまで待つ上限と、確かめる間隔（ミリ秒）。
+        /// </summary>
+        public const int ResumeAfterReleaseTimeoutMs = 3000;
+        public const int ResumeAfterReleasePollMs = 50;
+
+        /// <summary>タグ編集の左の欄の「消す」ボタンの幅（DIP）。入力欄の右に並べる。</summary>
+        public const double TagClearButtonWidth = 32;
+
+        /// <summary>タグ編集の「消す」ボタンと入力欄のすき間（DIP）と、ボタンの × の大きさ。</summary>
+        public const double TagClearButtonSpacing = 4;
+        public const double TagClearButtonIconSize = 12;
+
         // ───────── Android 同期 ─────────
         // 値は Android 版（sync/SyncConfig.kt）と必ずそろえる
 

@@ -445,7 +445,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>編集するファイルを追加してください</value>
   </data>
   <data name="Tag_SelectionCount" xml:space="preserve">
-    <value>{0} 個のファイルを選択中</value>
+    <value>保存の対象: {0} 曲</value>
   </data>
   <data name="Tag_MultipleValues" xml:space="preserve">
     <value>(複数の値)</value>
@@ -974,5 +974,32 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   </data>
   <data name="ITunes_PlaylistNotFoundFormat" xml:space="preserve">
     <value>iTunes にプレイリスト「{0}」が見つかりません</value>
+  </data>
+  <data name="Tag_TargetBulk" xml:space="preserve">
+    <value>まとめて編集（チェックした {0} 曲）</value>
+  </data>
+  <data name="Tag_TargetBulkHint" xml:space="preserve">
+    <value>ここで変えた項目は、チェックしたすべての曲に入ります。右の行をクリックすると、その曲だけを編集できます。値が曲ごとに違う欄は空欄のままなら変わりません。× で対象の曲からその項目を消します。</value>
+  </data>
+  <data name="Tag_TargetSingle" xml:space="preserve">
+    <value>この曲だけを編集</value>
+  </data>
+  <data name="Tag_TargetNone" xml:space="preserve">
+    <value>編集する曲にチェックを付けてください</value>
+  </data>
+  <data name="Tag_BackToBulk.Content" xml:space="preserve">
+    <value>まとめて編集に戻る</value>
+  </data>
+  <data name="Tag_ClearField" xml:space="preserve">
+    <value>対象の曲から「{0}」を消す</value>
+  </data>
+  <data name="Tag_ColNumber.Text" xml:space="preserve">
+    <value>番号</value>
+  </data>
+  <data name="Tag_ColFile.Text" xml:space="preserve">
+    <value>ファイル</value>
+  </data>
+  <data name="Tag_Unsaved" xml:space="preserve">
+    <value>保存していない変更があります</value>
   </data>
 </root>

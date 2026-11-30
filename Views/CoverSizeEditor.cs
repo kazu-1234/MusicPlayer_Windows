@@ -31,10 +31,20 @@ namespace MusicPlayer.Views
         /// <summary>埋め込む大きさ（入力欄の「幅×高さ」を確定した値）。</summary>
         private uint _width, _height;
 
+        /// <summary>
+        /// 入力欄で大きさを確定して、値が変わったとき（Enter・欄を離れたとき）。
+        /// タグ編集はこれを受けて、表示中の画像をその大きさで対象の曲に入れる（CD 取り込みは使わない）。
+        /// </summary>
+        public event Action? SizeCommitted;
+
+        /// <summary>埋め込む大きさ（確定した幅・高さ。画像なしは 0）。</summary>
+        public uint Width => _width;
+        public uint Height => _height;
+
         public CoverSizeEditor(TextBox box)
         {
             _box = box;
-            _box.LostFocus += (_, _) => Apply();
+            _box.LostFocus += (_, _) => Commit();
             _box.KeyDown += Box_KeyDown;
             SetImage(null);
         }
@@ -70,6 +80,40 @@ namespace MusicPlayer.Views
 
             _box.IsEnabled = longSide > 0;
             Show();
+        }
+
+        /// <summary>
+        /// 画像と、前に決めた大きさ（width×height）を出す。タグ編集で、曲ごとに覚えている大きさを表示し直すときに使う。
+        /// 0 のときや上限を超えるときは SetImage(image) と同じ（上限の大きさ）。
+        /// </summary>
+        public void SetImage(byte[]? image, uint width, uint height)
+        {
+            SetImage(image);
+            if (width == 0 || height == 0 || _maxWidth == 0)
+                return;
+            _width = ClampSide(width, _maxWidth);
+            _height = ClampSide(height, _maxHeight);
+            Show();
+        }
+
+        /// <summary>
+        /// image を width×height で埋め込む形にする（ForEmbeddingAsync の画像を指定する版）。
+        /// 0 なら上限の大きさ（長辺 EmbeddedCoverMaxSize まで）。元と同じ大きさなら手を加えずにそのまま返す。
+        /// </summary>
+        public static async Task<byte[]> EmbedAsync(byte[] image, uint width, uint height)
+        {
+            var (_, originalWidth, originalHeight, _) = FlacWmpWriter.ReadImageInfo(image);
+            if (originalWidth == 0 || originalHeight == 0)
+                return image; // 大きさが読めない画像は触らない
+            if (width == 0 || height == 0)
+            {
+                double scale = Math.Min(1.0, (double)AppConfig.EmbeddedCoverMaxSize / Math.Max(originalWidth, originalHeight));
+                width = Math.Max(1, (uint)(originalWidth * scale));
+                height = Math.Max(1, (uint)(originalHeight * scale));
+            }
+            if (width == originalWidth && height == originalHeight)
+                return image;
+            return await ImageUtil.ResizeToJpegExactAsync(image, width, height, AppConfig.EmbeddedCoverJpegQuality);
         }
 
         /// <summary>
@@ -111,6 +155,15 @@ namespace MusicPlayer.Views
             Show();
         }
 
+        /// <summary>入力を確定し、大きさが変わったら SizeCommitted で知らせる。</summary>
+        private void Commit()
+        {
+            uint width = _width, height = _height;
+            Apply();
+            if (width != _width || height != _height)
+                SizeCommitted?.Invoke();
+        }
+
         /// <summary>1 辺を 下限〜上限 に収める（元が下限より小さい画像は、その元の大きさを下限にする）。</summary>
         private static uint ClampSide(uint value, uint max)
             => Math.Clamp(value, Math.Min((uint)AppConfig.RipCoverMinSize, max), max);
@@ -120,7 +173,7 @@ namespace MusicPlayer.Views
             // Enter で確定する（TextBox は 1 行なので Enter で改行は入らない）
             if (e.Key == Windows.System.VirtualKey.Enter)
             {
-                Apply();
+                Commit();
                 e.Handled = true;
             }
         }

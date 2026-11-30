@@ -198,6 +198,13 @@ namespace MusicPlayer
                     Icon = new FontIcon { Glyph = "" }
                 };
                 navItem.RightTapped += PlaylistNavItem_RightTapped;
+                // ドラッグで並べ替えられるようにする（落とした位置の前後に入れる）
+                navItem.CanDrag = true;
+                navItem.AllowDrop = true;
+                navItem.DragStarting += PlaylistNavItem_DragStarting;
+                navItem.DragOver += PlaylistNavItem_DragOver;
+                navItem.Drop += PlaylistNavItem_Drop;
+                navItem.DropCompleted += (_, _) => _draggingPlaylistNavItem = null;
                 _playlistNavItems.Add(navItem);
             }
 
@@ -220,6 +227,53 @@ namespace MusicPlayer
 
         /// <summary>起動後の最初の読み込みで「プレイリスト」の開閉を復元したか（以後はユーザーの開閉を尊重する）。</summary>
         private bool _playlistNavExpandedOnce;
+
+        // ───────── サイドバーのプレイリストのドラッグ並べ替え ─────────
+
+        /// <summary>ドラッグ中のプレイリストの項目（このアプリの中で始めたドラッグだけ受け付けるため）。</summary>
+        private NavigationViewItem? _draggingPlaylistNavItem;
+
+        private void PlaylistNavItem_DragStarting(UIElement sender, DragStartingEventArgs args)
+        {
+            _draggingPlaylistNavItem = sender as NavigationViewItem;
+            // ほかのアプリに落とされても何も起きないよう、中身は名前の文字だけにする
+            args.Data.SetText((sender as NavigationViewItem)?.Content as string ?? "");
+            args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+        }
+
+        private void PlaylistNavItem_DragOver(object sender, DragEventArgs e)
+        {
+            // サイドバーのプレイリスト同士のドラッグだけ受ける（ファイルなど外からのドロップは受けない）
+            if (_draggingPlaylistNavItem == null || ReferenceEquals(sender, _draggingPlaylistNavItem))
+                return;
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            e.DragUIOverride.IsCaptionVisible = false;
+            e.DragUIOverride.IsGlyphVisible = false;
+        }
+
+        /// <summary>
+        /// 落とした項目の上半分なら、その項目の前へ、下半分なら後ろへ入れる。並び順は設定に保存し、
+        /// 一覧は PlaylistService.Changed → RefreshPlaylistNav で作り直される（選択中のプレイリストも選び直す）。
+        /// </summary>
+        private void PlaylistNavItem_Drop(object sender, DragEventArgs e)
+        {
+            var dragged = _draggingPlaylistNavItem;
+            _draggingPlaylistNavItem = null;
+            if (dragged == null || sender is not NavigationViewItem target || ReferenceEquals(target, dragged))
+                return;
+
+            var order = _playlistNavItems.ToList();
+            order.Remove(dragged);
+            int index = order.IndexOf(target);
+            if (index < 0)
+                return;
+            bool after = e.GetPosition(target).Y > target.ActualHeight / 2;
+            order.Insert(after ? index + 1 : index, dragged);
+
+            var paths = order.Select(x => (x.Tag as string ?? "").Substring(PlaylistTagPrefix.Length)).ToList();
+            _runtime.AppState.Playlists.SaveOrder(paths);
+            e.Handled = true;
+        }
 
         /// <summary>今表示しているプレイリスト詳細のパス（同じプレイリストへの再遷移を省くため）。</summary>
         private string? _currentPlaylistPath;

@@ -25,6 +25,13 @@ namespace MusicPlayer
         /// <summary>m3u プレイリストのフォルダ。</summary>
         public string PlaylistFolder { get; set; } = AppConfig.DefaultPlaylistFolder;
 
+        /// <summary>
+        /// プレイリスト一覧の並び順（ファイル名。サイドバーでドラッグして決める）。
+        /// ここに無いプレイリスト（新しく作った・外から置いた）は、並べたものの後ろに名前順で並ぶ。
+        /// フォルダを変えても同じ名前なら同じ位置に来るよう、パスではなくファイル名で持つ。
+        /// </summary>
+        public List<string> PlaylistOrder { get; set; } = new();
+
         /// <summary>ライブラリの形式フィルタ（"" = すべて）。</summary>
         public string LibraryFormatFilter { get; set; } = "";
 

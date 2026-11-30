@@ -74,10 +74,27 @@
         <ScrollViewer x:Name="LeftScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16"
                       SizeChanged="LeftScroll_SizeChanged">
             <Grid x:Name="LeftPanel">
-                <!-- アルバム: アート（大きく）とその右に画像の操作、下にチェックした曲で共通の項目と読み。
-                     複数の曲で値が違う欄は空欄＋「(複数の値)」で、触らなければ保存しても曲ごとの値のまま -->
-                <Border x:Name="AlbumCard" Style="{StaticResource TagCardStyle}" IsHitTestVisible="False" Opacity="0.5">
+                <!-- 編集の対象の欄。右で行を選んでいなければ「チェックした曲をまとめて」、行を選んだら「その 1 曲だけ」を編集する。
+                     上の見出しに今どちらを編集しているかを出す。複数の曲で値が違う欄は空欄＋「(複数の値)」で、空欄のままなら曲ごとの値のまま。
+                     各欄の右の × で、対象の曲からその項目を消す（値が違う欄でも消せる）。 -->
+                <Border x:Name="AlbumCard" Style="{StaticResource TagCardStyle}">
                     <StackPanel Spacing="12">
+                        <!-- 今の編集の対象（まとめて／この曲だけ）。1 曲だけのときは「まとめて編集に戻る」を出す -->
+                        <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="TargetTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TargetHint" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button x:Name="BackToBulkButton" x:Uid="Tag_BackToBulk" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed"
+                                    Click="BackToBulkButton_Click" />
+                        </Grid>
+                        <!-- 対象の曲が無いときは、この中（アートと入力欄）を押せなくする -->
+                        <StackPanel x:Name="FieldsPanel" Spacing="12">
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -98,6 +115,15 @@
                                 <Button x:Uid="Tag_RemoveCover" HorizontalAlignment="Stretch" Click="RemoveCoverButton_Click" />
                             </StackPanel>
                         </Grid>
+                        <!-- 曲名・アーティスト（右の行でも直接編集できる。ここで変えると対象の曲すべてに入る） -->
+                        <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TitleBox" x:Uid="Tag_Title" />
+                            <TextBox x:Name="ArtistBox" x:Uid="Tag_Artist" Grid.Column="1" />
+                        </Grid>
                         <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -106,18 +132,24 @@
                             <TextBox x:Name="AlbumBox" x:Uid="Tag_Album" />
                             <TextBox x:Name="AlbumArtistBox" x:Uid="Tag_AlbumArtist" Grid.Column="1" />
                         </Grid>
-                        <!-- ディスク番号は、ディスク数が 1 のときは書かない（CD 取り込み・WMP と同じ） -->
                         <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="2*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="YearBox" x:Uid="Tag_Year" InputScope="Number" />
                             <TextBox x:Name="GenreBox" x:Uid="Tag_Genre" Grid.Column="1" />
-                            <TextBox x:Name="DiscBox" x:Uid="Tag_Disc" Grid.Column="2" InputScope="Number" />
-                            <TextBox x:Name="DiscCountBox" x:Uid="Rip_DiscCount" Grid.Column="3" InputScope="Number" />
+                        </Grid>
+                        <!-- ディスク番号は、ディスク数が 1 のときは書かない（CD 取り込み・WMP と同じ） -->
+                        <Grid ColumnSpacing="{StaticResource ControlRowSpacing}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="NumberBox" x:Uid="Tag_Track" InputScope="Number" />
+                            <TextBox x:Name="DiscBox" x:Uid="Tag_Disc" Grid.Column="1" InputScope="Number" />
+                            <TextBox x:Name="DiscCountBox" x:Uid="Rip_DiscCount" Grid.Column="2" InputScope="Number" />
                         </Grid>
                         <!-- 読み（並べ替え用）。ファイルには書かず、アプリのデータとして持つ（ReadingOverrides）。
                              難読の名前（例: 我逢人 → がほうじん）を、漢字を混ぜる設定で正しい位置に並べるため。
@@ -130,6 +162,7 @@
                             <TextBox x:Name="ArtistSortBox" x:Uid="Tag_ArtistSort" />
                             <TextBox x:Name="AlbumSortBox" x:Uid="Tag_AlbumSort" Grid.Column="1" />
                         </Grid>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -138,6 +171,7 @@
         <!-- 右側: 曲情報の候補と保存（一覧のすぐ上）、その下に曲ごとの行 -->
         <Grid Grid.Row="2" Grid.Column="1" RowSpacing="12" Margin="0,0,0,16">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
@@ -159,13 +193,30 @@
                 </Button>
             </Grid>
 
-            <!-- 曲ごとの行（チェックした曲だけ保存する。番号・曲名・アーティストは直接編集できる） -->
-            <ListView x:Name="FilesList" Grid.Row="1" SelectionMode="None"
+            <!-- 列の見出し（行と同じ列幅。ListView の枠 1 と行の左右の余白 12 に合わせる） -->
+            <Grid Grid.Row="1" ColumnSpacing="12" Padding="13,0,13,0" Margin="0,0,0,-8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="32" />
+                    <ColumnDefinition Width="56" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="1" x:Uid="Tag_ColNumber" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="2" x:Uid="Column_Title" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="3" x:Uid="Column_Artist" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="4" x:Uid="Tag_ColFile" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+
+            <!-- 曲ごとの行（チェックした曲を保存する。番号・曲名・アーティストは直接編集できる）。
+                 行をクリック（または行の欄に入力）すると、その 1 曲が選ばれて左の欄がその曲だけの編集になる -->
+            <ListView x:Name="FilesList" Grid.Row="2" SelectionMode="Single" SelectionChanged="FilesList_SelectionChanged"
                       BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="8">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:TagFileItem">
                         <!-- 背景を透明にして、行の空いた所でも右クリックを受ける -->
-                        <Grid ColumnSpacing="12" Padding="0,4" Background="Transparent">
+                        <!-- 行の欄に入力し始めたら、その行を選ぶ（左の欄がその曲の編集になり、どの曲を編集中か分かるように） -->
+                        <Grid ColumnSpacing="12" Padding="0,4" Background="Transparent" GotFocus="Row_GotFocus">
                             <!-- 右クリック: 曲名の読みを変更（めったに使わないので、欄は出さずにメニューから開く） -->
                             <Grid.ContextFlyout>
                                 <MenuFlyout>
@@ -188,14 +239,23 @@
                             <TextBox Grid.Column="1" Text="{x:Bind NumberText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" InputScope="Number" />
                             <TextBox Grid.Column="2" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBox Grid.Column="3" Text="{x:Bind Artist, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <!-- どのファイルの行か分かるように、ファイル名（ポイントするとフォルダも）を出す -->
-                            <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind FileName}" ToolTipService.ToolTip="{x:Bind Path}"
-                                       Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            <!-- どのファイルの行か分かるように、ファイル名（ポイントするとフォルダも）を出す。
+                                 保存していない変更がある行は、名前の前に色付きの点を出す -->
+                            <Grid Grid.Column="4" ColumnSpacing="6" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Ellipse Width="8" Height="8" Fill="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center"
+                                         Visibility="{x:Bind DirtyVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DirtyToolTip}" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind FileName}" ToolTipService.ToolTip="{x:Bind Path}"
+                                           Style="{StaticResource ListSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            </Grid>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <TextBlock x:Name="EmptyText" Grid.Row="1" x:Uid="Tag_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="Tag_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
                        TextWrapping="Wrap" Margin="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 

@@ -566,6 +566,103 @@ namespace MusicPlayer.Services
             return -1;
         }
 
+        /// <summary>
+        /// paths のファイルを再生側でいったん手放してから work を行い、終わったら同じ曲・同じ位置から再生を戻す。
+        /// タグ編集の保存で使う。再生中（と先読み中）の曲は MediaPlayer がファイルを開いたままにしているため、
+        /// そのままでは書き込み（FLAC は一時ファイルとの差し替え）が「別のプロセスが使用中」で失敗していた。
+        /// <para>
+        /// 手放し方: 対象の曲の再生アイテムを新しく作り直したものに差し替え、古い MediaSource を閉じる（Dispose）。
+        /// 再生中の曲が対象のときだけ、差し替えの前に MediaPlayer からリストを外す（再生中のアイテムは外せないため）。
+        /// アイテムの ID は引き継ぐので、キューの並び・再生元の位置・シャッフル順はそのまま。
+        /// </para>
+        /// </summary>
+        public async Task<T> RunWithFilesReleasedAsync<T>(IReadOnlyCollection<string> paths, Func<Task<T>> work)
+        {
+            var targets = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+            var affected = new List<int>();
+            if (!_disposed)
+            {
+                for (int i = 0; i < _list.Items.Count; i++)
+                {
+                    if (TrackOf(_list.Items[i]) is { } track && targets.Contains(track.Path))
+                        affected.Add(i);
+                }
+            }
+            if (affected.Count == 0)
+                return await work();
+
+            var current = _list.CurrentItem;
+            // 保存の間に別の一覧から再生を始める（キューを丸ごと差し替える）と、元に戻す先のリストが無くなる。
+            // そのときは戻さない（新しく始めた再生を、古い曲の位置へ戻してしまわないように）
+            int generation = QueueGeneration;
+            bool currentAffected = current != null && affected.Any(i => ReferenceEquals(_list.Items[i], current));
+            TimeSpan position = Position;
+            bool wasPlaying = IsPlaying;
+            // シャッフル順は Items を差し替えると混ぜ直されることがあるので、差し替える前の順を写しておく
+            var shuffled = _list.ShuffleEnabled ? _list.ShuffledItems.ToList() : null;
+
+            if (currentAffected)
+            {
+                _player.Pause();
+                _player.Source = null;
+            }
+
+            var replaced = new Dictionary<MediaPlaybackItem, MediaPlaybackItem>();
+            foreach (int i in affected)
+            {
+                var old = _list.Items[i];
+                var fresh = RecreateItem(old);
+                _list.Items[i] = fresh;
+                replaced[old] = fresh;
+                // 古いアイテムが開いていたファイルを閉じる（まだ開いていないアイテムでも害はない）
+                old.Source.Dispose();
+            }
+            if (shuffled != null)
+                _list.SetShuffledItems(shuffled.Select(x => replaced.TryGetValue(x, out var n) ? n : x).ToList());
+
+            try
+            {
+                return await work();
+            }
+            finally
+            {
+                if (currentAffected && !_disposed && generation == QueueGeneration)
+                    await ResumeAsync(replaced[current!], position, wasPlaying);
+            }
+        }
+
+        /// <summary>RunWithFilesReleasedAsync で外したリストを戻し、item の position から再生（または一時停止）を続ける。</summary>
+        private async Task ResumeAsync(MediaPlaybackItem item, TimeSpan position, bool play)
+        {
+            _list.StartingItem = item;
+            _player.AutoPlay = false;
+            _player.Source = _list;
+
+            // 曲を開き終えるまでは位置を変えても無視されるので、長さが分かるまで待ってから戻す（待ち過ぎない上限つき）
+            var waitUntil = DateTime.UtcNow.AddMilliseconds(AppConfig.ResumeAfterReleaseTimeoutMs);
+            while (!_disposed && _player.PlaybackSession.NaturalDuration <= TimeSpan.Zero && DateTime.UtcNow < waitUntil)
+                await Task.Delay(AppConfig.ResumeAfterReleasePollMs);
+            if (_disposed)
+                return;
+
+            Seek(position);
+            if (play)
+                _player.Play();
+        }
+
+        /// <summary>同じ曲・同じ ID・同じ再生元の位置で、再生アイテムを新しく作る（ファイルを開き直させるため）。</summary>
+        private MediaPlaybackItem RecreateItem(MediaPlaybackItem old)
+        {
+            int id = IdOf(old);
+            var track = TrackOf(old)!;
+            var source = MediaSource.CreateFromUri(new Uri(track.Path));
+            source.CustomProperties[IdKey] = id;
+            source.CustomProperties[SourceIndexKey] = SourceIndexOf(old);
+            var item = new MediaPlaybackItem(source);
+            ApplyBasicDisplayProperties(item, track);
+            return item;
+        }
+
         public void Dispose()
         {
             if (_disposed)

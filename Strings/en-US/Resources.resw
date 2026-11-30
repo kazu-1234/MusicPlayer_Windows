@@ -445,7 +445,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>Add files to edit</value>
   </data>
   <data name="Tag_SelectionCount" xml:space="preserve">
-    <value>{0} file(s) selected</value>
+    <value>To save: {0} song(s)</value>
   </data>
   <data name="Tag_MultipleValues" xml:space="preserve">
     <value>(Multiple values)</value>
@@ -974,5 +974,32 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   </data>
   <data name="ITunes_PlaylistNotFoundFormat" xml:space="preserve">
     <value>Playlist "{0}" was not found in iTunes</value>
+  </data>
+  <data name="Tag_TargetBulk" xml:space="preserve">
+    <value>Edit together ({0} checked song(s))</value>
+  </data>
+  <data name="Tag_TargetBulkHint" xml:space="preserve">
+    <value>Changes here go to every checked song. Click a row on the right to edit only that song. Fields whose values differ stay unchanged while left empty. Use × to remove the field from the target songs.</value>
+  </data>
+  <data name="Tag_TargetSingle" xml:space="preserve">
+    <value>Edit this song only</value>
+  </data>
+  <data name="Tag_TargetNone" xml:space="preserve">
+    <value>Check the songs to edit</value>
+  </data>
+  <data name="Tag_BackToBulk.Content" xml:space="preserve">
+    <value>Back to editing together</value>
+  </data>
+  <data name="Tag_ClearField" xml:space="preserve">
+    <value>Remove "{0}" from the target songs</value>
+  </data>
+  <data name="Tag_ColNumber.Text" xml:space="preserve">
+    <value>No.</value>
+  </data>
+  <data name="Tag_ColFile.Text" xml:space="preserve">
+    <value>File</value>
+  </data>
+  <data name="Tag_Unsaved" xml:space="preserve">
+    <value>Unsaved changes</value>
   </data>
 </root>

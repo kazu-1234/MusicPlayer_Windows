@@ -46,9 +46,12 @@ namespace MusicPlayer.Services
             if (!Directory.Exists(Folder))
                 return result;
 
+            // 並び順: ユーザーがドラッグで決めた順（Settings.PlaylistOrder）→ そこに無いものは名前順
+            var order = OrderIndex(_settings.PlaylistOrder);
             foreach (string path in Directory.EnumerateFiles(Folder)
                          .Where(IsPlaylistFile)
-                         .OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase))
+                         .OrderBy(p => order.TryGetValue(Path.GetFileName(p), out int i) ? i : int.MaxValue)
+                         .ThenBy(p => p, StringComparer.CurrentCultureIgnoreCase))
             {
                 int count = 0;
                 try
@@ -315,6 +318,27 @@ namespace MusicPlayer.Services
             Changed?.Invoke(); // サイドバーの一覧を読み直させる
         }
 
+        /// <summary>並び順の表（ファイル名 → 位置）。大文字小文字は区別しない（Windows のファイル名と同じ）。</summary>
+        /// <remarks>一覧は別スレッドで作るので、設定のリストはその場で書き換えず、いつも新しいリストに差し替える（Rename・SaveOrder）。</remarks>
+        private static Dictionary<string, int> OrderIndex(List<string> names)
+        {
+            var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in names)
+                index.TryAdd(name, index.Count);
+            return index;
+        }
+
+        /// <summary>
+        /// プレイリスト一覧の並び順を保存する（サイドバーのドラッグ並べ替えから呼ぶ）。paths は並べたい順のファイルパス。
+        /// 保存後に Changed で一覧を読み直させる（サイドバー・同期・「プレイリストに追加」のメニューも同じ順になる）。
+        /// </summary>
+        public void SaveOrder(IEnumerable<string> paths)
+        {
+            _settings.PlaylistOrder = paths.Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).ToList();
+            _settings.Save();
+            Changed?.Invoke();
+        }
+
         public string Rename(string path, string newName)
         {
             string ext = Path.GetExtension(path);
@@ -324,6 +348,15 @@ namespace MusicPlayer.Services
                 if (File.Exists(dest))
                     throw new IOException(Strings.Format("Playlist_NameExists", newName));
                 File.Move(path, dest);
+                // 並び順はファイル名で覚えているので、新しい名前に付け替える（名前を変えても同じ位置のまま）
+                var order = _settings.PlaylistOrder.ToList();
+                int at = order.FindIndex(n => string.Equals(n, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase));
+                if (at >= 0)
+                {
+                    order[at] = Path.GetFileName(dest);
+                    _settings.PlaylistOrder = order;
+                    _settings.Save();
+                }
                 // バックアップのフォルダも新しい名前に付け替える（古い名前のまま残さない）
                 // 以前の形式のバックアップが残っていれば、先にフォルダへ移してから一緒に扱う
                 TryBackupDirOp(() => MigrateLegacyBackup(path, BackupDirOf(path)), AppConfig.PlaylistBackupFolder);
