@@ -280,8 +280,13 @@ namespace MusicPlayer
         }
 
         // ドラッグ中の様子（再生キューの並べ替えと同じ見せ方）:
-        // ドラッグした項目は元の場所から隠し、ポインターの下の「入る場所」を空けるように、ほかの項目を上下へずらす。
+        // ドラッグした項目そのものをポインターに合わせて縦に動かし、ポインターの下の「入る場所」を空けるように、ほかの項目を上下へずらす。
+        // OS が描くドラッグの絵は透明にする（その絵は離した瞬間に消え、落とした処理が届くまでの 1 コマほど入る場所が空いて見えたため。
+        // 項目そのものを動かしておけば、離した時点で項目はもう画面にあり、空きが出ない）。
         // ずらすのは描画の位置（Translation）だけで、並び（MenuItemsSource）は離すまで変えない。
+
+        /// <summary>つかんだ位置（ドラッグした項目の上端からポインターまでの Y）。項目をポインターに付いて動かすときに使う。</summary>
+        private double _dragGrabY;
 
         /// <summary>ドラッグを始めたときの各項目の上端の位置（NavView の左上からの Y）。入る場所の計算と、ずらす量に使う。</summary>
         private List<double> _dragSlotY = new();
@@ -302,6 +307,10 @@ namespace MusicPlayer
             // ほかのアプリに落とされても何も起きないよう、中身は名前の文字だけにする
             args.Data.SetText(item.Content as string ?? "");
             args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            // OS のドラッグの絵は透明な 1×1 の画像にする（項目そのものを動かして見せるため。新しく作った画像は全部 0 = 透明）
+            args.DragUI.SetContentFromSoftwareBitmap(new Windows.Graphics.Imaging.SoftwareBitmap(
+                Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, 1, 1, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied));
+            _dragGrabY = args.GetPosition(item).Y;
 
             // 今の配置での各項目の位置を覚える。
             // プレイリストが多いと、画面の外の項目はまだ作られていない（大きさ 0 で位置を測れない）。
@@ -331,6 +340,8 @@ namespace MusicPlayer
                 .Select((y, i) => double.IsNaN(y) ? measured[anchor] + (i - anchor) * _dragPitch : y)
                 .ToList();
             _dragFrom = _dragTo = anchor;
+            // 動かす項目がほかの項目の下に隠れないよう、手前に描く（戻すのは Drop か RestorePlaylistNavDragPreview）
+            Canvas.SetZIndex(item, 1);
             _dragDropped = false;
             _draggingPlaylistNavItem = item;
         }
@@ -380,12 +391,12 @@ namespace MusicPlayer
             }
         }
 
-        /// <summary>落とされずに終わったとき: ずらした項目を元の位置へ戻し、隠した項目を出す。</summary>
+        /// <summary>落とされずに終わったとき: ドラッグした項目もほかの項目も、元の位置へなめらかに戻す。</summary>
         private void RestorePlaylistNavDragPreview(NavigationViewItem dragged)
         {
             foreach (var item in _playlistNavItems)
                 SetPlaylistNavShift(item, 0, animate: true);
-            dragged.Opacity = 1;
+            Canvas.SetZIndex(dragged, 0);
         }
 
         /// <summary>
@@ -419,15 +430,17 @@ namespace MusicPlayer
         /// <summary>ドラッグしたまま窓（NavView）の外へ出たら、元の並びの見た目に戻す（再生キューの一覧と同じふるまい）。</summary>
         private void PlaylistNav_DragLeave(object sender, DragEventArgs e)
         {
-            if (_draggingPlaylistNavItem == null || _dragTo == _dragFrom)
+            if (_draggingPlaylistNavItem is not { } dragged)
                 return;
             // DragLeave は項目から項目へ動いただけでも中の項目から伝わってくるので、本当に NavView の外へ出たときだけ戻す
             // （NavView の中でプレイリストの範囲の外へ出たときは、DragOver が元の並びに戻す）
             var p = e.GetPosition(NavView);
             if (p.X >= 0 && p.Y >= 0 && p.X < NavView.ActualWidth && p.Y < NavView.ActualHeight)
                 return;
+            // 窓の外では項目を付いて動かせない（DragOver が来ない）ので、ドラッグした項目も元の位置へ戻しておく
             _dragTo = _dragFrom;
             ApplyPlaylistNavDragPreview();
+            SetPlaylistNavShift(dragged, 0, animate: true);
         }
 
         private void PlaylistNav_DragOver(object sender, DragEventArgs e)
@@ -435,8 +448,11 @@ namespace MusicPlayer
             // サイドバーのプレイリスト同士のドラッグだけ受ける（ファイルなど外からのドロップは受けない）
             if (_draggingPlaylistNavItem is not { } dragged)
                 return;
-            // 元の場所は隠す（ポインターに付いて動く絵が項目の代わり）
-            dragged.Opacity = 0;
+            // ドラッグした項目そのものを、つかんだ位置がポインターに来るよう縦に動かす（横は動かさない）
+            if (_dragFrom >= 0 && _dragFrom < _dragSlotY.Count)
+            {
+                SetPlaylistNavShift(dragged, e.GetPosition(NavView).Y - _dragGrabY - _dragSlotY[_dragFrom], animate: false);
+            }
 
             int slot = PlaylistNavSlotAt(e);
             // 並ぶ範囲の外では元の並びに戻して見せ、そこで離しても何もしない
@@ -493,8 +509,16 @@ namespace MusicPlayer
             _playlistNavItems.Move(_dragFrom, to);
             NavView.UpdateLayout(); // 新しい並びの配置をこの場で済ませてから、ずらした分を消す（間に描画は入らない）
             foreach (var item in _playlistNavItems)
-                SetPlaylistNavShift(item, 0, animate: false);
-            dragged.Opacity = 1;
+            {
+                if (!ReferenceEquals(item, dragged))
+                    SetPlaylistNavShift(item, 0, animate: false);
+            }
+            // ドラッグした項目は、離した位置（ポインターに付いていた位置）から入る場所へなめらかに収める:
+            // 新しい配置の位置から見た今の位置の差をその場で入れ、そこから 0 へ動かす
+            double releasedTop = e.GetPosition(NavView).Y - _dragGrabY;
+            SetPlaylistNavShift(dragged, releasedTop - _dragSlotY[to], animate: false);
+            SetPlaylistNavShift(dragged, 0, animate: true);
+            Canvas.SetZIndex(dragged, 0);
 
             int renders = 0;
             void RestoreImplicits(object? s, object a)
