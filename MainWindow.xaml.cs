@@ -180,7 +180,12 @@ namespace MusicPlayer
 
         private void RefreshPlaylistNav() => SafeAsync.Run(async () =>
         {
+            // 読み込んでいる間にドラッグで並べ替えられたら、古い並びで作り直さない（作り直すと点滅して並びが一瞬戻るため）。
+            // 並べ替えの保存で来る Changed が、新しい並びで読み直してくれる
+            int moveVersion = _playlistNavMoveVersion;
             var list = await _runtime.AppState.Playlists.ListAsync();
+            if (moveVersion != _playlistNavMoveVersion)
+                return;
             // 自動保存のたびに Changed が来るが、名前・ファイルが同じなら作り直さない（選択が一瞬外れるのを防ぐ）
             if (list.Count == _playlistNavItems.Count
                 && list.Select(x => PlaylistTagPrefix + x.Path).SequenceEqual(_playlistNavItems.Select(x => x.Tag as string)))
@@ -236,6 +241,9 @@ namespace MusicPlayer
 
         /// <summary>ドラッグ中のプレイリストの項目（このアプリの中で始めたドラッグだけ受け付けるため）。</summary>
         private NavigationViewItem? _draggingPlaylistNavItem;
+
+        /// <summary>ドラッグで並べ替えた回数。読み込み中に並べ替えが起きたかを RefreshPlaylistNav が見分けるために使う。</summary>
+        private int _playlistNavMoveVersion;
 
         /// <summary>左ボタンで押したプレイリストの項目と、押した位置（ウィンドウ内の座標）。動いた距離でドラッグを始めるかを決める。</summary>
         private NavigationViewItem? _pressedPlaylistNavItem;
@@ -321,7 +329,8 @@ namespace MusicPlayer
 
         /// <summary>
         /// 落とした項目の上半分なら、その項目の前へ、下半分なら後ろへ入れる。並び順は設定に保存し、
-        /// 一覧は PlaylistService.Changed → RefreshPlaylistNav で作り直される（選択中のプレイリストも選び直す）。
+        /// 一覧は作り直さず、項目をその場で移して新しい位置へなめらかに動かす（作り直すと全項目が一瞬消えて点滅するため）。
+        /// 保存後の PlaylistService.Changed → RefreshPlaylistNav は、並びが同じなので何もしない。
         /// </summary>
         private void PlaylistNav_Drop(object sender, DragEventArgs e)
         {
@@ -329,18 +338,32 @@ namespace MusicPlayer
             _draggingPlaylistNavItem = null;
             if (dragged == null || PlaylistNavItemAt(e) is not { } target || ReferenceEquals(target, dragged))
                 return;
+            e.Handled = true;
 
-            var order = _playlistNavItems.ToList();
-            order.Remove(dragged);
-            int index = order.IndexOf(target);
-            if (index < 0)
+            // 入れる位置: ドラッグした項目を抜いた並びで、落とした項目の前（上半分）か後ろ（下半分）
+            int from = _playlistNavItems.IndexOf(dragged);
+            int targetIndex = _playlistNavItems.IndexOf(target);
+            if (from < 0 || targetIndex < 0)
                 return;
             bool after = e.GetPosition(target).Y > target.ActualHeight / 2;
-            order.Insert(after ? index + 1 : index, dragged);
+            if (targetIndex > from)
+                targetIndex--; // 抜いた分だけ後ろの項目が 1 つ前へ詰まる
+            int to = after ? targetIndex + 1 : targetIndex;
+            if (to == from)
+                return; // 同じ位置に戻しただけ
 
-            var paths = order.Select(x => (x.Tag as string ?? "").Substring(PlaylistTagPrefix.Length)).ToList();
+            // 動かす前の位置を測り（FLIP の First）、項目を移し、移した後の位置から元の位置へずらして 0 へ動かす。
+            // 移すときに選択が外れることがあるので、選んでいた項目を覚えておいて選び直す
+            var before = ListMotion.SnapshotElements(_playlistNavItems, NavView);
+            object? selected = NavView.SelectedItem;
+            _playlistNavMoveVersion++;
+            _playlistNavItems.Move(from, to);
+            if (selected != null && !ReferenceEquals(NavView.SelectedItem, selected))
+                NavView.SelectedItem = selected;
+            ListMotion.AnimateElementsFrom(_playlistNavItems, NavView, before, TimeSpan.FromMilliseconds(AppConfig.PlaylistNavMoveAnimationMs));
+
+            var paths = _playlistNavItems.Select(x => (x.Tag as string ?? "").Substring(PlaylistTagPrefix.Length)).ToList();
             _runtime.AppState.Playlists.SaveOrder(paths);
-            e.Handled = true;
         }
 
         /// <summary>今表示しているプレイリスト詳細のパス（同じプレイリストへの再遷移を省くため）。</summary>

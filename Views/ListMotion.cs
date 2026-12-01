@@ -92,6 +92,51 @@ namespace MusicPlayer.Views
         }
 
         /// <summary>
+        /// ListView 以外（サイドバーの項目など）で、要素そのものの位置を測る（root の左上からの Y）。
+        /// まだ画面に作られていない（閉じている）要素は数えない。
+        /// </summary>
+        public static Dictionary<FrameworkElement, double> SnapshotElements(IEnumerable<FrameworkElement> elements, UIElement root)
+        {
+            var result = new Dictionary<FrameworkElement, double>();
+            foreach (var element in elements)
+            {
+                if (element.IsLoaded && element.ActualHeight > 0)
+                    result[element] = element.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// SnapshotElements で測った位置から、並び替え後の今の位置へ要素を動かす（FLIP。AnimateFrom の要素版）。
+        /// 前に測っていない要素・配置されていない要素は動かさない（その場に出るだけ）。
+        /// </summary>
+        public static void AnimateElementsFrom(IEnumerable<FrameworkElement> elements, UIElement root,
+            Dictionary<FrameworkElement, double> before, TimeSpan duration)
+        {
+            // 並び替えの結果をこの場で配置まで済ませる（済ませないと「後」の位置が測れない）
+            root.UpdateLayout();
+
+            Compositor compositor = ElementCompositionPreview.GetElementVisual(root).Compositor;
+            var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f));
+            foreach (var element in elements)
+            {
+                if (!before.TryGetValue(element, out double from) || !element.IsLoaded || element.ActualHeight <= 0)
+                    continue;
+                double after = element.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                float delta = (float)(from - after);
+                if (Math.Abs(delta) < 0.5f)
+                    continue; // 動いていない要素は何もしない
+
+                ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+                var move = compositor.CreateVector3KeyFrameAnimation();
+                move.InsertKeyFrame(0f, new Vector3(0, delta, 0));
+                move.InsertKeyFrame(1f, Vector3.Zero, easing);
+                move.Duration = duration;
+                ElementCompositionPreview.GetElementVisual(element).StartAnimation("Translation", move);
+            }
+        }
+
+        /// <summary>
         /// 項目の行を表示枠の一番上に合わせる。animate のときは、行が画面に作られていれば、その位置から ScrollViewer の目標位置を
         /// 計算してなめらかにスクロールする。アニメーションしないとき・行が作られていない（遠くの行）ときは ScrollIntoView で一度に合わせる
         /// （ページを開いた直後は行の位置がまだ仮の値で、計算した目標が 1 行近くずれることが実機であったため）。

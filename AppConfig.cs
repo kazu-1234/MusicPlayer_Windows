@@ -160,6 +160,9 @@ namespace MusicPlayer
         /// <summary>サイドバーのプレイリストを押したまま、これだけ（DIP）動かしたらドラッグを始める（クリックと区別するため）。</summary>
         public const double PlaylistNavDragThreshold = 8;
 
+        /// <summary>サイドバーのプレイリストを並べ替えたとき、項目が新しい位置へ動くアニメーションの長さ（ミリ秒）。再生キューの行の移動と同じ速さ。</summary>
+        public const int PlaylistNavMoveAnimationMs = QueueMoveAnimationMs;
+
         /// <summary>プレイリストを保存する直前の内容を残すフォルダ（この下にプレイリストごとのフォルダを作る）。</summary>
         public static string PlaylistBackupFolder => Path.Combine(AppDataFolder, "playlist-backup");
 
