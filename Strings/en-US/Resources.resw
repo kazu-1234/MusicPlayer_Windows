@@ -976,7 +976,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>Playlist "{0}" was not found in iTunes</value>
   </data>
   <data name="Tag_TargetBulk" xml:space="preserve">
-    <value>Edit together ({0} checked song(s))</value>
+    <value>Edit together</value>
   </data>
   <data name="Tag_TargetBulkHint" xml:space="preserve">
     <value>Changes here go to every checked song. Click a row on the right to edit only that song. Fields whose values differ stay unchanged while left empty. Use × to remove the field from the target songs.</value>

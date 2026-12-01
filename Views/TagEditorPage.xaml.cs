@@ -253,6 +253,43 @@ namespace MusicPlayer.Views
             }
             UpdateEmpty();
             SafeAsync.Run(() => RefreshFormAsync(force: true), null, "tag-init-form");
+
+            // Ctrl+A: 全曲をチェックして「まとめて編集」に切り替える（1 曲だけの編集中でも戻す）。
+            // ボタンにショートカットのツールチップは出さない
+            var selectAll = new KeyboardAccelerator { Key = Windows.System.VirtualKey.A, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+            selectAll.Invoked += SelectAll_Invoked;
+            KeyboardAccelerators.Add(selectAll);
+            KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        }
+
+        /// <summary>
+        /// Ctrl+A で全曲をチェックし、行の選択を外してまとめて編集にする。
+        /// 入力欄で文字を打っている間は、その欄の「全選択」（文字の選択）を優先して何もしない。
+        /// </summary>
+        private void SelectAll_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+        {
+            if (XamlRoot != null
+                && FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or PasswordBox or RichEditBox)
+                return;
+            args.Handled = true;
+
+            // チェックを 1 曲ずつ変えると、そのたびに左の欄を作り直してしまうので、
+            // 書き換えている間は変更通知を無視し（_applying）、最後に 1 回だけ作り直す
+            _applying = true;
+            try
+            {
+                foreach (var item in _files)
+                    item.IsSelected = true;
+            }
+            finally
+            {
+                _applying = false;
+            }
+            // 選択を外せば SelectionChanged から作り直される。もともと選択が無いときはそれが起きないので、ここで作り直す
+            if (FilesList.SelectedItem != null)
+                FilesList.SelectedItem = null;
+            else
+                SafeAsync.Run(() => RefreshFormAsync(force: true), XamlRoot, "tag-select-all");
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -506,7 +543,7 @@ namespace MusicPlayer.Views
             }
             else if (any)
             {
-                TargetTitle.Text = Strings.Format("Tag_TargetBulk", targets.Count);
+                TargetTitle.Text = Strings.Get("Tag_TargetBulk");
                 TargetHint.Text = Strings.Get("Tag_TargetBulkHint");
             }
             else

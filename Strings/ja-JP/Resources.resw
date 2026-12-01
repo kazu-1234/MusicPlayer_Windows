@@ -976,7 +976,7 @@ MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
     <value>iTunes にプレイリスト「{0}」が見つかりません</value>
   </data>
   <data name="Tag_TargetBulk" xml:space="preserve">
-    <value>まとめて編集（チェックした {0} 曲）</value>
+    <value>まとめて編集</value>
   </data>
   <data name="Tag_TargetBulkHint" xml:space="preserve">
     <value>ここで変えた項目は、チェックしたすべての曲に入ります。右の行をクリックすると、その曲だけを編集できます。値が曲ごとに違う欄は空欄のままなら変わりません。× で対象の曲からその項目を消します。</value>

@@ -83,6 +83,7 @@ namespace MusicPlayer
 
             SetUpBackForwardInput();
             SetUpTaskbarButtons();
+            SetUpPlaylistNavDrop();
 
             // サイドバーのプレイリスト一覧は、作成・名前変更・削除・保存のたびに作り直す
             _runtime.AppState.Playlists.Changed += Playlists_Changed;
@@ -200,14 +201,13 @@ namespace MusicPlayer
                 navItem.RightTapped += PlaylistNavItem_RightTapped;
                 // ドラッグで並べ替えられるようにする（落とした位置の前後に入れる）。
                 // サイドバーの項目は押した時点でポインターを中の部品が捕まえるため、CanDrag だけではドラッグが始まらない。
-                // そこで、処理済みの押下・移動も受け取り（handledEventsToo = true）、一定距離動いたらコードからドラッグを始める
+                // そこで、処理済みの押下・移動も受け取り（handledEventsToo = true）、一定距離動いたらコードからドラッグを始める。
+                // 落とす側（DragOver / Drop）は項目ごとには受けず、サイドバー全体で受ける（SetUpPlaylistNavDrop）
                 navItem.AllowDrop = true;
                 navItem.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(PlaylistNavItem_PointerPressed), true);
                 navItem.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(PlaylistNavItem_PointerMoved), true);
                 navItem.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _pressedPlaylistNavItem = null), true);
                 navItem.DragStarting += PlaylistNavItem_DragStarting;
-                navItem.DragOver += PlaylistNavItem_DragOver;
-                navItem.Drop += PlaylistNavItem_Drop;
                 navItem.DropCompleted += (_, _) => _draggingPlaylistNavItem = null;
                 _playlistNavItems.Add(navItem);
             }
@@ -278,25 +278,56 @@ namespace MusicPlayer
             args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
         }
 
-        private void PlaylistNavItem_DragOver(object sender, DragEventArgs e)
+        /// <summary>
+        /// サイドバー全体（NavView）でドラッグの通過と落下を受ける。
+        /// 各項目に DragOver / Drop を付けても、項目の中の部品が先に処理してしまい届かなかった（並び順が保存されなかった）ため、
+        /// 処理済みのイベントも受け取り（handledEventsToo = true）、ポインターの下にあるプレイリストの項目を自分で探す。
+        /// </summary>
+        private void SetUpPlaylistNavDrop()
+        {
+            NavView.AllowDrop = true;
+            NavView.AddHandler(UIElement.DragOverEvent, new DragEventHandler(PlaylistNav_DragOver), true);
+            NavView.AddHandler(UIElement.DropEvent, new DragEventHandler(PlaylistNav_Drop), true);
+        }
+
+        /// <summary>ポインターの下にあるプレイリストの項目（表示中のものだけ。無ければ null）。</summary>
+        private NavigationViewItem? PlaylistNavItemAt(DragEventArgs e)
+        {
+            foreach (var item in _playlistNavItems)
+            {
+                // 閉じている・画面外で作られていない項目は大きさが 0 なので飛ばす
+                if (!item.IsLoaded || item.ActualHeight <= 0)
+                    continue;
+                var p = e.GetPosition(item);
+                if (p.X >= 0 && p.Y >= 0 && p.X < item.ActualWidth && p.Y < item.ActualHeight)
+                    return item;
+            }
+            return null;
+        }
+
+        private void PlaylistNav_DragOver(object sender, DragEventArgs e)
         {
             // サイドバーのプレイリスト同士のドラッグだけ受ける（ファイルなど外からのドロップは受けない）
-            if (_draggingPlaylistNavItem == null || ReferenceEquals(sender, _draggingPlaylistNavItem))
+            if (_draggingPlaylistNavItem == null)
                 return;
-            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            var target = PlaylistNavItemAt(e);
+            e.AcceptedOperation = target != null && !ReferenceEquals(target, _draggingPlaylistNavItem)
+                ? Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move
+                : Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
             e.DragUIOverride.IsCaptionVisible = false;
             e.DragUIOverride.IsGlyphVisible = false;
+            e.Handled = true;
         }
 
         /// <summary>
         /// 落とした項目の上半分なら、その項目の前へ、下半分なら後ろへ入れる。並び順は設定に保存し、
         /// 一覧は PlaylistService.Changed → RefreshPlaylistNav で作り直される（選択中のプレイリストも選び直す）。
         /// </summary>
-        private void PlaylistNavItem_Drop(object sender, DragEventArgs e)
+        private void PlaylistNav_Drop(object sender, DragEventArgs e)
         {
             var dragged = _draggingPlaylistNavItem;
             _draggingPlaylistNavItem = null;
-            if (dragged == null || sender is not NavigationViewItem target || ReferenceEquals(target, dragged))
+            if (dragged == null || PlaylistNavItemAt(e) is not { } target || ReferenceEquals(target, dragged))
                 return;
 
             var order = _playlistNavItems.ToList();
