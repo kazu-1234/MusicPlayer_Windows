@@ -1,0 +1,26 @@
+<!--
+  サイドバーの開閉するだけの見出し（「プレイリスト」「編集」）に付ける色（MainWindow.SetUpNavGroupPressedLook で付ける）。
+  押している間の見た目（Pressed）を、マウスが乗っているとき（PointerOver）と同じにする。
+  標準では押した瞬間に文字・アイコンが灰色（TextFillColorSecondary）・背景が別の薄い色になり、
+  開閉するだけの見出しでは、押すたびに一瞬暗くなって点滅して見えたため（実機で 1 コマ暗くなるのを確認）。
+  テーマ（明るい・暗い）ごとの辞書にしておくと、実行中にテーマが変わってもそのテーマの色になる。
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="TextFillColorPrimaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="TextFillColorPrimaryBrush" />
+        </ResourceDictionary>
+        <!-- ハイコントラストでも、押している間をマウスが乗っているときの既定の色にそろえる -->
+        <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="SystemControlHighlightListLowRevealBackgroundBrush" />
+            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="SystemControlHighlightAltBaseHighBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

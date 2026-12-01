@@ -1,0 +1,24 @@
+<!--
+  見出し（「プレイリスト」「編集」）に付けた色（NavGroupHeaderResources.xaml）は、その中に並ぶ子項目
+  （タグ編集・各プレイリスト）にも引き継がれてしまう。子項目は押すとページが変わるので、
+  押している間の見た目を標準（WinUI の既定と同じ値）に戻す（MainWindow.UseStandardPressedLook で付ける）。
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="TextFillColorSecondaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="TextFillColorSecondaryBrush" />
+        </ResourceDictionary>
+        <!-- ハイコントラストの既定（これが無いと Default の色になり、子項目の見た目が変わってしまう） -->
+        <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="SystemControlHighlightListMediumRevealBackgroundBrush" />
+            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="SystemControlHighlightAltBaseHighBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

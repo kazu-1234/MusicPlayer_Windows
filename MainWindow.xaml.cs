@@ -85,6 +85,7 @@ namespace MusicPlayer
             SetUpBackForwardInput();
             SetUpTaskbarButtons();
             SetUpPlaylistNavDrop();
+            SetUpNavGroupPressedLook();
 
             // サイドバーのプレイリスト一覧は、作成・名前変更・削除・保存のたびに作り直す
             _runtime.AppState.Playlists.Changed += Playlists_Changed;
@@ -92,6 +93,30 @@ namespace MusicPlayer
             NavItemEdit.IsExpanded = _runtime.Settings.NavEditExpanded;
             RefreshPlaylistNav();
         }
+
+        // ───────── サイドバーの開閉する見出しの見た目 ─────────
+
+        /// <summary>
+        /// 「プレイリスト」「編集」の見出しは、押している間も見た目を変えない（押すたびに一瞬暗くなって点滅して見えたため）。
+        /// 色は Controls\NavGroupHeaderResources.xaml。見出しの色は中の子項目にも引き継がれるので、
+        /// 子項目には標準の色（Controls\NavChildItemResources.xaml）を付け直す。各プレイリストの子項目は作るときに付ける（RefreshPlaylistNav）。
+        /// テンプレートが色を読む前（表示される前）に付けておく必要があるので、コンストラクターから呼ぶ。
+        /// （辞書は項目ごとに読み込む。1 つの辞書を複数の項目で共有できるかは確かめていないため）
+        /// </summary>
+        private void SetUpNavGroupPressedLook()
+        {
+            foreach (var group in new[] { NavItemPlaylists, NavItemEdit })
+                group.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(NavGroupHeaderResourcesUri) });
+            foreach (var child in NavItemEdit.MenuItems.OfType<NavigationViewItem>())
+                UseStandardPressedLook(child);
+        }
+
+        private const string NavGroupHeaderResourcesUri = "ms-appx:///Controls/NavGroupHeaderResources.xaml";
+        private const string NavChildItemResourcesUri = "ms-appx:///Controls/NavChildItemResources.xaml";
+
+        /// <summary>見出しの中の子項目に、押している間の標準の見た目を付け直す。</summary>
+        private static void UseStandardPressedLook(NavigationViewItem child) =>
+            child.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(NavChildItemResourcesUri) });
 
         // ───────── サイドバーの開閉の保存 ─────────
 
@@ -205,6 +230,7 @@ namespace MusicPlayer
                     Icon = new FontIcon { Glyph = "" }
                 };
                 navItem.RightTapped += PlaylistNavItem_RightTapped;
+                UseStandardPressedLook(navItem); // 見出し「プレイリスト」の押したときの色を引き継がないように
                 // ドラッグで並べ替えられるようにする（ドラッグ中はほかの項目がよけて入る場所を空け、離すとそこに入る）。
                 // サイドバーの項目は押した時点でポインターを中の部品が捕まえるため、CanDrag だけではドラッグが始まらない。
                 // そこで、処理済みの押下・移動も受け取り（handledEventsToo = true）、一定距離動いたらコードからドラッグを始める。
