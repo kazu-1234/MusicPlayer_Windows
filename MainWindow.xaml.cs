@@ -472,8 +472,8 @@ namespace MusicPlayer
 
         /// <summary>
         /// 離したら、空けておいた場所へ項目を移して並び順を設定に保存する。
-        /// 一覧は作り直さず、項目をその場で移す（作り直すと全項目が一瞬消えて点滅するため）。
-        /// 移した後の配置は、ずらして見せていた位置と同じなので、ずらした分を 0 に戻しても見た目は動かない。
+        /// 一覧は作り直さず（作り直すと全項目が一瞬消えて点滅するため）、項目の部品も動かさずに、表示名と Tag だけを新しい並びに入れ替える。
+        /// 入れ替えた後の中身は、ずらして見せていた位置と同じ所に来るので、ずらした分を 0 に戻しても見た目は動かない。
         /// 保存後の PlaylistService.Changed → RefreshPlaylistNav は、並びが同じなので何もしない。
         /// </summary>
         private void PlaylistNav_Drop(object sender, DragEventArgs e)
@@ -493,45 +493,43 @@ namespace MusicPlayer
                 return;
             }
 
-            // 移すときに選択が外れることがあるので、選んでいた項目を覚えておいて選び直す
-            object? selected = NavView.SelectedItem;
+            // 入れ替えで選択の目印が別の項目に残らないよう、選んでいたプレイリストを Tag で覚えておいて選び直す
+            string? selectedTag = (NavView.SelectedItem as NavigationViewItem)?.Tag as string;
 
-            // 項目の Visual には、配置の位置が変わると自動で動かすアニメーション（ImplicitAnimations）が付いていることがある。
-            // そのままだと、移した直後に各項目が古い位置から動き直して見える（実機で離した直後に 20px ほどずれた）。
-            // 空けた場所に入れるだけなので、移す間だけ外し、描画が 2 回済んでから戻す
-            var implicits = _playlistNavItems
-                .Select(x => (Visual: ElementCompositionPreview.GetElementVisual(x), Saved: ElementCompositionPreview.GetElementVisual(x).ImplicitAnimations))
-                .ToList();
-            foreach (var (visual, _) in implicits)
-                visual.ImplicitAnimations = null;
-
+            // 項目の部品（NavigationViewItem）そのものは移さず、各項目の表示名と Tag だけを新しい並びに入れ替える。
+            // 以前は _playlistNavItems.Move で部品を移していたが、NavigationView の中の ItemsRepeater は部品そのものを
+            // 項目として持つ一覧の移動に弱く、並べ替えのあとに「編集」を開閉するなどで配置し直すと、一部のプレイリストが消えた。
+            // 部品の並びが変わらなければ配置も変わらないので、配置の自動アニメーション（ImplicitAnimations）も働かない
             _playlistNavMoveVersion++;
-            _playlistNavItems.Move(_dragFrom, to);
-            NavView.UpdateLayout(); // 新しい並びの配置をこの場で済ませてから、ずらした分を消す（間に描画は入らない）
+            var contents = _playlistNavItems.Select(x => (x.Content, x.Tag)).ToList();
+            var moving = contents[_dragFrom];
+            contents.RemoveAt(_dragFrom);
+            contents.Insert(to, moving);
+            for (int i = 0; i < _playlistNavItems.Count; i++)
+            {
+                _playlistNavItems[i].Content = contents[i].Content;
+                _playlistNavItems[i].Tag = contents[i].Tag;
+            }
+
+            // どの項目も、ずらして見せていた位置にちょうど新しい中身が入ったので、ずらした分をその場で消す（見た目は動かない）
             foreach (var item in _playlistNavItems)
             {
-                if (!ReferenceEquals(item, dragged))
-                    SetPlaylistNavShift(item, 0, animate: false);
+                SetPlaylistNavShift(item, 0, animate: false);
+                Canvas.SetZIndex(item, 0);
             }
-            // ドラッグした項目は、離した位置（ポインターに付いていた位置）から入る場所へなめらかに収める:
-            // 新しい配置の位置から見た今の位置の差をその場で入れ、そこから 0 へ動かす
+            // ドラッグした中身は to 番目の項目に入った。離した位置（ポインターに付いていた位置）から、そこへなめらかに収める:
+            // その項目の位置から見た今の位置の差をその場で入れ、そこから 0 へ動かす（ほかの項目の下に隠れないよう手前に描く）
+            var landed = _playlistNavItems[to];
             double releasedTop = e.GetPosition(NavView).Y - _dragGrabY;
-            SetPlaylistNavShift(dragged, releasedTop - _dragSlotY[to], animate: false);
-            SetPlaylistNavShift(dragged, 0, animate: true);
-            Canvas.SetZIndex(dragged, 0);
+            Canvas.SetZIndex(landed, 1);
+            SetPlaylistNavShift(landed, releasedTop - _dragSlotY[to], animate: false);
+            SetPlaylistNavShift(landed, 0, animate: true);
 
-            int renders = 0;
-            void RestoreImplicits(object? s, object a)
-            {
-                if (++renders < 2)
-                    return;
-                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RestoreImplicits;
-                foreach (var (visual, saved) in implicits)
-                    visual.ImplicitAnimations = saved;
-            }
-            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += RestoreImplicits;
-            if (selected != null && !ReferenceEquals(NavView.SelectedItem, selected))
-                NavView.SelectedItem = selected;
+            // 選択の目印を、選んでいたプレイリストの中身が入った項目へ移す（選んでいなかった・ほかのページなら何もしない）
+            if (selectedTag != null && selectedTag.StartsWith(PlaylistTagPrefix, StringComparison.Ordinal)
+                && _playlistNavItems.FirstOrDefault(x => x.Tag as string == selectedTag) is { } reselect
+                && !ReferenceEquals(NavView.SelectedItem, reselect))
+                NavView.SelectedItem = reselect;
 
             var paths = _playlistNavItems.Select(x => (x.Tag as string ?? "").Substring(PlaylistTagPrefix.Length)).ToList();
             _runtime.AppState.Playlists.SaveOrder(paths);
