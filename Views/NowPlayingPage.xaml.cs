@@ -31,8 +31,11 @@ namespace MusicPlayer.Views
     {
         private readonly AppState _state = App.Runtime.AppState;
 
-        /// <summary>ドラッグ並べ替えがそのまま反映されるよう ObservableCollection で表示する。</summary>
+        /// <summary>行の増減・並べ替えを一覧に差分で伝えるため ObservableCollection で表示する（ドラッグ並べ替えは ListReorder が並びを反映する）。</summary>
         private readonly ObservableCollection<QueueEntry> _queue = new();
+
+        /// <summary>再生キューのドラッグ並べ替え（行がポインターに付いて動く）。</summary>
+        private readonly ListReorder _reorder;
 
         // 元に戻す履歴はページの外に置く（キャッシュが捨てられて作り直されても残るよう static にする）
         private static readonly UndoStack<QueueSlot> Undo = new();
@@ -67,6 +70,11 @@ namespace MusicPlayer.Views
             InitializeComponent();
             ArtHost.Width = ArtHost.Height = AppConfig.NowPlayingArtSize;
             QueueList.ItemsSource = _queue;
+            // ドラッグ並べ替えはサイドバーのプレイリストと同じ見せ方（行がポインターに付いて動き、ほかの行がよける）。
+            // 表示の並び（_queue）だけをここで変え、再生キューへの反映と元に戻す履歴は、ドラッグが終わったときに行う
+            _reorder = new ListReorder(QueueList,
+                order => ListDiff.ApplyOrder(_queue, order.Cast<QueueEntry>().ToList(), x => x.Slot.Id),
+                QueueReorder_Started, QueueReorder_Completed);
             QueueList.Footer = _queueFooter;
             QueueList.SizeChanged += (_, _) => UpdateFooterHeight();
             QueueList.Loaded += QueueList_Loaded;
@@ -195,10 +203,10 @@ namespace MusicPlayer.Views
         private System.Collections.Generic.List<QueueSlot> CurrentSlots() =>
             _hiddenHead.Concat(_queue.Select(x => x.Slot)).ToList();
 
-        private void QueueList_DragItemsStarting(object sender, DragItemsStartingEventArgs e) => _dragSnapshot = CurrentSlots();
+        private void QueueReorder_Started() => _dragSnapshot = CurrentSlots();
 
         /// <summary>ドラッグで行を動かし終えたら、その順序を再生キューへ反映する。</summary>
-        private void QueueList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+        private void QueueReorder_Completed()
         {
             var before = _dragSnapshot;
             _dragSnapshot = null;

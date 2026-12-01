@@ -100,9 +100,8 @@
                 </Button>
             </Grid>
             <ListView x:Name="EntriesList" Grid.Row="1" ItemContainerStyle="{StaticResource TrackListItemStyle}" SelectionMode="Extended"
-                      CanReorderItems="True" CanDragItems="True" AllowDrop="True"
+                      CanReorderItems="False" CanDragItems="False" AllowDrop="True"
                       DragOver="EntriesList_DragOver" Drop="EntriesList_Drop"
-                      DragItemsStarting="EntriesList_DragItemsStarting" DragItemsCompleted="EntriesList_DragItemsCompleted"
                       IsDoubleTapEnabled="True" DoubleTapped="EntriesList_DoubleTapped"
                       SelectionChanged="EntriesList_SelectionChanged">
                 <ListView.ItemsPanel>

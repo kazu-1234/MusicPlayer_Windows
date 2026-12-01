@@ -61,8 +61,7 @@
                      ほかの曲の再生はダブルクリック（1 クリックは選択だけ。プレイリスト画面と同じ） -->
                 <ListView x:Name="QueueList" ItemContainerStyle="{StaticResource TrackListItemStyle}" Grid.Row="1" SelectionMode="Single"
                           IsDoubleTapEnabled="True" DoubleTapped="QueueList_DoubleTapped" RightTapped="QueueList_RightTapped"
-                          CanReorderItems="True" CanDragItems="True" AllowDrop="True"
-                          DragItemsStarting="QueueList_DragItemsStarting" DragItemsCompleted="QueueList_DragItemsCompleted">
+                          CanReorderItems="False" CanDragItems="False" AllowDrop="True">
                     <ListView.ItemsPanel>
                         <ItemsPanelTemplate>
                             <!-- KeepScrollOffset: 並べ替えで項目が動いてもスクロール位置を変えない（既定だと少し下へずれる） -->

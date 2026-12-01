@@ -25,8 +25,11 @@ namespace MusicPlayer.Views
     {
         private readonly AppState _state = App.Runtime.AppState;
 
-        // ObservableCollection にすると ListView のドラッグ並べ替えがそのまま反映される
+        // ObservableCollection にすると、行の増減・並べ替え（ドラッグ並べ替えは ListReorder が反映する）が一覧に差分で伝わる
         private readonly ObservableCollection<PlaylistEntry> _entries = new();
+
+        /// <summary>曲一覧のドラッグ並べ替え（行がポインターに付いて動く）。</summary>
+        private readonly ListReorder _reorder;
         private PlaylistDocument? _doc;
         private bool _dirty;
         private bool _loading;
@@ -66,6 +69,11 @@ namespace MusicPlayer.Views
         public PlaylistDetailPage()
         {
             InitializeComponent();
+            // ドラッグ並べ替えはサイドバーのプレイリストと同じ見せ方（行がポインターに付いて動き、ほかの行がよける）。
+            // 並びは _entries に反映し、始めたときの並びを覚えておいて、終わったら元に戻す履歴に積む
+            _reorder = new ListReorder(EntriesList,
+                order => ListDiff.ApplyOrder(_entries, order.Cast<PlaylistEntry>().ToList(), x => (object)x),
+                EntriesReorder_Started, EntriesReorder_Completed);
             _autoSaveTimer.Tick += (_, _) =>
             {
                 _autoSaveTimer.Stop();
@@ -349,10 +357,10 @@ namespace MusicPlayer.Views
 
         // ───────── ドラッグ並べ替え・元に戻す ─────────
 
-        private void EntriesList_DragItemsStarting(object sender, DragItemsStartingEventArgs e) => _dragSnapshot = _entries.ToList();
+        private void EntriesReorder_Started() => _dragSnapshot = _entries.ToList();
 
         /// <summary>ドラッグで動かし終えたら、動かす前の並びを履歴に積む（動いていなければ何もしない）。</summary>
-        private void EntriesList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+        private void EntriesReorder_Completed()
         {
             var before = _dragSnapshot;
             _dragSnapshot = null;
@@ -399,7 +407,7 @@ namespace MusicPlayer.Views
             MoveUpButton.IsEnabled = MoveDownButton.IsEnabled = RemoveButton.IsEnabled = any;
         }
 
-        /// <summary>エクスプローラーからのファイルドロップを受け付ける（一覧内の並べ替えドラッグはそのまま通す）。</summary>
+        /// <summary>エクスプローラーからのファイルドロップを受け付ける（一覧内の並べ替えドラッグは ListReorder が受け持つので、ファイルのときだけ受ける）。</summary>
         private void EntriesList_DragOver(object sender, DragEventArgs e)
         {
             if (e.DataView.Contains(StandardDataFormats.StorageItems))

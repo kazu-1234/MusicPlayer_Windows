@@ -200,6 +200,24 @@ namespace MusicPlayer
         /// <summary>再生キューの並べ替え・追加・削除で、行が新しい位置へ動くアニメーションの長さ（ミリ秒）。</summary>
         public const int QueueMoveAnimationMs = 300;
 
+        /// <summary>曲一覧の行を押したまま、これだけ（DIP）動かしたらドラッグを始める（クリックと区別するため）。</summary>
+        public const double ReorderDragThreshold = 8;
+
+        /// <summary>
+        /// 曲一覧の行を押したとき、この時間（ミリ秒）以内に選択が変わっていたら、押したことで変わったとみなす
+        /// （押す前に選んでいた複数の曲をまとめてドラッグするため、変わる前の選択を使う）。
+        /// </summary>
+        public const int ReorderSelectionChangeWindowMs = 100;
+
+        /// <summary>曲一覧のドラッグ並べ替えで、ポインターがこの距離（DIP）まで一覧の上端・下端に近づいたら自動でスクロールする。</summary>
+        public const double ReorderAutoScrollEdge = 48;
+
+        /// <summary>自動スクロールの 1 回分の最大量（DIP）。端に近いほど速く、端に届くとこの量になる。</summary>
+        public const double ReorderAutoScrollMaxStep = 18;
+
+        /// <summary>自動スクロールの間隔（ミリ秒）。</summary>
+        public const int ReorderAutoScrollIntervalMs = 16;
+
         /// <summary>
         /// シャッフル切り替えで行が動き終わってから、再生中の行へスクロールを始めるまでの余裕（ミリ秒）。
         /// 行の移動アニメーション（QueueMoveAnimationMs）が終わる前に位置を測ると、目標がずれるため。
