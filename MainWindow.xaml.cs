@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using System;
@@ -204,7 +205,7 @@ namespace MusicPlayer
                     Icon = new FontIcon { Glyph = "" }
                 };
                 navItem.RightTapped += PlaylistNavItem_RightTapped;
-                // ドラッグで並べ替えられるようにする（落とした位置の前後に入れる）。
+                // ドラッグで並べ替えられるようにする（ドラッグ中はほかの項目がよけて入る場所を空け、離すとそこに入る）。
                 // サイドバーの項目は押した時点でポインターを中の部品が捕まえるため、CanDrag だけではドラッグが始まらない。
                 // そこで、処理済みの押下・移動も受け取り（handledEventsToo = true）、一定距離動いたらコードからドラッグを始める。
                 // 落とす側（DragOver / Drop）は項目ごとには受けず、サイドバー全体で受ける（SetUpPlaylistNavDrop）
@@ -213,7 +214,7 @@ namespace MusicPlayer
                 navItem.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(PlaylistNavItem_PointerMoved), true);
                 navItem.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _pressedPlaylistNavItem = null), true);
                 navItem.DragStarting += PlaylistNavItem_DragStarting;
-                navItem.DropCompleted += (_, _) => _draggingPlaylistNavItem = null;
+                navItem.DropCompleted += PlaylistNavItem_DropCompleted;
                 _playlistNavItems.Add(navItem);
             }
 
@@ -278,48 +279,174 @@ namespace MusicPlayer
             _ = item.StartDragAsync(e.GetCurrentPoint(item));
         }
 
+        // ドラッグ中の様子（再生キューの並べ替えと同じ見せ方）:
+        // ドラッグした項目は元の場所から隠し、ポインターの下の「入る場所」を空けるように、ほかの項目を上下へずらす。
+        // ずらすのは描画の位置（Translation）だけで、並び（MenuItemsSource）は離すまで変えない。
+
+        /// <summary>ドラッグを始めたときの各項目の上端の位置（NavView の左上からの Y）。入る場所の計算と、ずらす量に使う。</summary>
+        private List<double> _dragSlotY = new();
+
+        /// <summary>項目 1 つ分の高さ（隣の項目との上端の差）。</summary>
+        private double _dragPitch;
+
+        /// <summary>ドラッグした項目の元の位置と、今のポインターで入る位置（並びの番号）。</summary>
+        private int _dragFrom, _dragTo;
+
+        /// <summary>このアプリの中で落とされたか（落とされずに終わったら、ずらした項目を元へ戻す）。</summary>
+        private bool _dragDropped;
+
         private void PlaylistNavItem_DragStarting(UIElement sender, DragStartingEventArgs args)
         {
-            _draggingPlaylistNavItem = sender as NavigationViewItem;
+            if (sender is not NavigationViewItem item)
+                return;
             // ほかのアプリに落とされても何も起きないよう、中身は名前の文字だけにする
-            args.Data.SetText((sender as NavigationViewItem)?.Content as string ?? "");
+            args.Data.SetText(item.Content as string ?? "");
             args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+
+            // 今の配置での各項目の位置を覚える。
+            // プレイリストが多いと、画面の外の項目はまだ作られていない（大きさ 0 で位置を測れない）。
+            // 項目の高さはどれも同じなので、測れた項目の位置と間隔から推定して埋める
+            var measured = _playlistNavItems
+                .Select(x => x.IsLoaded && x.ActualHeight > 0
+                    ? x.TransformToVisual(NavView).TransformPoint(new Windows.Foundation.Point(0, 0)).Y
+                    : double.NaN)
+                .ToList();
+            int anchor = _playlistNavItems.IndexOf(item); // ドラッグした項目は画面に出ているので必ず測れている
+            if (anchor < 0 || double.IsNaN(measured[anchor]))
+            {
+                args.Cancel = true; // 位置の基準が無いときはドラッグ自体を始めない
+                return;
+            }
+            _dragPitch = item.ActualHeight;
+            for (int i = 0; i + 1 < measured.Count; i++)
+            {
+                // 隣り合う 2 つが測れていれば、その差が本当の間隔（項目の間のすき間も含む）
+                if (!double.IsNaN(measured[i]) && !double.IsNaN(measured[i + 1]))
+                {
+                    _dragPitch = measured[i + 1] - measured[i];
+                    break;
+                }
+            }
+            _dragSlotY = measured
+                .Select((y, i) => double.IsNaN(y) ? measured[anchor] + (i - anchor) * _dragPitch : y)
+                .ToList();
+            _dragFrom = _dragTo = anchor;
+            _dragDropped = false;
+            _draggingPlaylistNavItem = item;
         }
 
         /// <summary>
         /// サイドバー全体（NavView）でドラッグの通過と落下を受ける。
         /// 各項目に DragOver / Drop を付けても、項目の中の部品が先に処理してしまい届かなかった（並び順が保存されなかった）ため、
-        /// 処理済みのイベントも受け取り（handledEventsToo = true）、ポインターの下にあるプレイリストの項目を自分で探す。
+        /// 処理済みのイベントも受け取り（handledEventsToo = true）、ポインターの位置から入る場所を自分で計算する。
         /// </summary>
         private void SetUpPlaylistNavDrop()
         {
             NavView.AllowDrop = true;
             NavView.AddHandler(UIElement.DragOverEvent, new DragEventHandler(PlaylistNav_DragOver), true);
             NavView.AddHandler(UIElement.DropEvent, new DragEventHandler(PlaylistNav_Drop), true);
+            NavView.AddHandler(UIElement.DragLeaveEvent, new DragEventHandler(PlaylistNav_DragLeave), true);
         }
 
-        /// <summary>ポインターの下にあるプレイリストの項目（表示中のものだけ。無ければ null）。</summary>
-        private NavigationViewItem? PlaylistNavItemAt(DragEventArgs e)
+        /// <summary>
+        /// ポインターの下の「入る場所」（並びの番号）。プレイリストの項目が並ぶ範囲の外なら -1。
+        /// 項目はドラッグ中にずれて描かれているので、項目の当たり判定ではなく、始めたときの位置（_dragSlotY）から計算する。
+        /// </summary>
+        private int PlaylistNavSlotAt(DragEventArgs e)
+        {
+            if (_playlistNavItems.Count == 0 || _dragSlotY.Count != _playlistNavItems.Count || _dragPitch <= 0)
+                return -1;
+            var first = _playlistNavItems[0];
+            double x = e.GetPosition(first).X;
+            if (x < 0 || x >= first.ActualWidth)
+                return -1;
+            int slot = (int)Math.Floor((e.GetPosition(NavView).Y - _dragSlotY[0]) / _dragPitch);
+            return slot >= 0 && slot < _playlistNavItems.Count ? slot : -1;
+        }
+
+        /// <summary>入る場所が _dragTo のときの見た目にする: ドラッグした項目を抜いて _dragTo に入れた並びの位置へ、ほかの項目をずらす。</summary>
+        private void ApplyPlaylistNavDragPreview()
+        {
+            // ドラッグ中に一覧が作り直されて件数が変わったら、始めたときの位置が使えないので何もしない
+            if (_dragSlotY.Count != _playlistNavItems.Count)
+                return;
+            for (int i = 0; i < _playlistNavItems.Count; i++)
+            {
+                if (i == _dragFrom)
+                    continue;
+                int rest = i < _dragFrom ? i : i - 1;          // ドラッグした項目を抜いた並びでの番号
+                int placed = rest < _dragTo ? rest : rest + 1;  // _dragTo に入れた後の番号
+                SetPlaylistNavShift(_playlistNavItems[i], _dragSlotY[placed] - _dragSlotY[i], animate: true);
+            }
+        }
+
+        /// <summary>落とされずに終わったとき: ずらした項目を元の位置へ戻し、隠した項目を出す。</summary>
+        private void RestorePlaylistNavDragPreview(NavigationViewItem dragged)
         {
             foreach (var item in _playlistNavItems)
+                SetPlaylistNavShift(item, 0, animate: true);
+            dragged.Opacity = 1;
+        }
+
+        /// <summary>
+        /// 項目を縦に y だけずらして描く（レイアウトは変えない）。animate のときは今の位置からなめらかに動かし、
+        /// そうでなければその場で決める。描画側（Composition）の Translation を使う
+        /// （NavigationView が項目の Visual を使っているため、XAML の Translation / TranslationTransition は使えない）。
+        /// </summary>
+        private static void SetPlaylistNavShift(UIElement item, double y, bool animate)
+        {
+            // Translation を使うには、要素ごとに一度だけ有効にしておく必要がある
+            ElementCompositionPreview.SetIsTranslationEnabled(item, true);
+            var visual = ElementCompositionPreview.GetElementVisual(item);
+            var value = new System.Numerics.Vector3(0, (float)y, 0);
+            if (!animate)
             {
-                // 閉じている・画面外で作られていない項目は大きさが 0 なので飛ばす
-                if (!item.IsLoaded || item.ActualHeight <= 0)
-                    continue;
-                var p = e.GetPosition(item);
-                if (p.X >= 0 && p.Y >= 0 && p.X < item.ActualWidth && p.Y < item.ActualHeight)
-                    return item;
+                visual.StopAnimation("Translation");
+                visual.Properties.InsertVector3("Translation", value);
+                return;
             }
-            return null;
+            var compositor = visual.Compositor;
+            // 再生キューの行の移動と同じ「ゆっくり止まる」曲線
+            var easing = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.1f, 0.9f), new System.Numerics.Vector2(0.2f, 1f));
+            var move = compositor.CreateVector3KeyFrameAnimation();
+            // 動いている途中で目標が変わっても、その時点の位置から続けて動く
+            move.InsertExpressionKeyFrame(0f, "this.StartingValue");
+            move.InsertKeyFrame(1f, value, easing);
+            move.Duration = TimeSpan.FromMilliseconds(AppConfig.PlaylistNavMoveAnimationMs);
+            visual.StartAnimation("Translation", move);
+        }
+
+        /// <summary>ドラッグしたまま窓（NavView）の外へ出たら、元の並びの見た目に戻す（再生キューの一覧と同じふるまい）。</summary>
+        private void PlaylistNav_DragLeave(object sender, DragEventArgs e)
+        {
+            if (_draggingPlaylistNavItem == null || _dragTo == _dragFrom)
+                return;
+            // DragLeave は項目から項目へ動いただけでも中の項目から伝わってくるので、本当に NavView の外へ出たときだけ戻す
+            // （NavView の中でプレイリストの範囲の外へ出たときは、DragOver が元の並びに戻す）
+            var p = e.GetPosition(NavView);
+            if (p.X >= 0 && p.Y >= 0 && p.X < NavView.ActualWidth && p.Y < NavView.ActualHeight)
+                return;
+            _dragTo = _dragFrom;
+            ApplyPlaylistNavDragPreview();
         }
 
         private void PlaylistNav_DragOver(object sender, DragEventArgs e)
         {
             // サイドバーのプレイリスト同士のドラッグだけ受ける（ファイルなど外からのドロップは受けない）
-            if (_draggingPlaylistNavItem == null)
+            if (_draggingPlaylistNavItem is not { } dragged)
                 return;
-            var target = PlaylistNavItemAt(e);
-            e.AcceptedOperation = target != null && !ReferenceEquals(target, _draggingPlaylistNavItem)
+            // 元の場所は隠す（ポインターに付いて動く絵が項目の代わり）
+            dragged.Opacity = 0;
+
+            int slot = PlaylistNavSlotAt(e);
+            // 並ぶ範囲の外では元の並びに戻して見せ、そこで離しても何もしない
+            int to = slot < 0 ? _dragFrom : slot;
+            if (to != _dragTo)
+            {
+                _dragTo = to;
+                ApplyPlaylistNavDragPreview();
+            }
+            e.AcceptedOperation = slot >= 0
                 ? Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move
                 : Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
             e.DragUIOverride.IsCaptionVisible = false;
@@ -328,42 +455,70 @@ namespace MusicPlayer
         }
 
         /// <summary>
-        /// 落とした項目の上半分なら、その項目の前へ、下半分なら後ろへ入れる。並び順は設定に保存し、
-        /// 一覧は作り直さず、項目をその場で移して新しい位置へなめらかに動かす（作り直すと全項目が一瞬消えて点滅するため）。
+        /// 離したら、空けておいた場所へ項目を移して並び順を設定に保存する。
+        /// 一覧は作り直さず、項目をその場で移す（作り直すと全項目が一瞬消えて点滅するため）。
+        /// 移した後の配置は、ずらして見せていた位置と同じなので、ずらした分を 0 に戻しても見た目は動かない。
         /// 保存後の PlaylistService.Changed → RefreshPlaylistNav は、並びが同じなので何もしない。
         /// </summary>
         private void PlaylistNav_Drop(object sender, DragEventArgs e)
         {
-            var dragged = _draggingPlaylistNavItem;
-            _draggingPlaylistNavItem = null;
-            if (dragged == null || PlaylistNavItemAt(e) is not { } target || ReferenceEquals(target, dragged))
+            if (_draggingPlaylistNavItem is not { } dragged)
                 return;
+            _draggingPlaylistNavItem = null;
+            _dragDropped = true;
             e.Handled = true;
 
-            // 入れる位置: ドラッグした項目を抜いた並びで、落とした項目の前（上半分）か後ろ（下半分）
-            int from = _playlistNavItems.IndexOf(dragged);
-            int targetIndex = _playlistNavItems.IndexOf(target);
-            if (from < 0 || targetIndex < 0)
+            int slot = PlaylistNavSlotAt(e);
+            int to = slot < 0 ? _dragFrom : slot;
+            // 元の場所に戻しただけのとき、またはドラッグ中に一覧が作り直されて項目の位置が変わったときは、移さずに元へ戻す
+            if (to == _dragFrom || _playlistNavItems.IndexOf(dragged) != _dragFrom)
+            {
+                RestorePlaylistNavDragPreview(dragged);
                 return;
-            bool after = e.GetPosition(target).Y > target.ActualHeight / 2;
-            if (targetIndex > from)
-                targetIndex--; // 抜いた分だけ後ろの項目が 1 つ前へ詰まる
-            int to = after ? targetIndex + 1 : targetIndex;
-            if (to == from)
-                return; // 同じ位置に戻しただけ
+            }
 
-            // 動かす前の位置を測り（FLIP の First）、項目を移し、移した後の位置から元の位置へずらして 0 へ動かす。
             // 移すときに選択が外れることがあるので、選んでいた項目を覚えておいて選び直す
-            var before = ListMotion.SnapshotElements(_playlistNavItems, NavView);
             object? selected = NavView.SelectedItem;
+
+            // 項目の Visual には、配置の位置が変わると自動で動かすアニメーション（ImplicitAnimations）が付いていることがある。
+            // そのままだと、移した直後に各項目が古い位置から動き直して見える（実機で離した直後に 20px ほどずれた）。
+            // 空けた場所に入れるだけなので、移す間だけ外し、描画が 2 回済んでから戻す
+            var implicits = _playlistNavItems
+                .Select(x => (Visual: ElementCompositionPreview.GetElementVisual(x), Saved: ElementCompositionPreview.GetElementVisual(x).ImplicitAnimations))
+                .ToList();
+            foreach (var (visual, _) in implicits)
+                visual.ImplicitAnimations = null;
+
             _playlistNavMoveVersion++;
-            _playlistNavItems.Move(from, to);
+            _playlistNavItems.Move(_dragFrom, to);
+            NavView.UpdateLayout(); // 新しい並びの配置をこの場で済ませてから、ずらした分を消す（間に描画は入らない）
+            foreach (var item in _playlistNavItems)
+                SetPlaylistNavShift(item, 0, animate: false);
+            dragged.Opacity = 1;
+
+            int renders = 0;
+            void RestoreImplicits(object? s, object a)
+            {
+                if (++renders < 2)
+                    return;
+                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RestoreImplicits;
+                foreach (var (visual, saved) in implicits)
+                    visual.ImplicitAnimations = saved;
+            }
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += RestoreImplicits;
             if (selected != null && !ReferenceEquals(NavView.SelectedItem, selected))
                 NavView.SelectedItem = selected;
-            ListMotion.AnimateElementsFrom(_playlistNavItems, NavView, before, TimeSpan.FromMilliseconds(AppConfig.PlaylistNavMoveAnimationMs));
 
             var paths = _playlistNavItems.Select(x => (x.Tag as string ?? "").Substring(PlaylistTagPrefix.Length)).ToList();
             _runtime.AppState.Playlists.SaveOrder(paths);
+        }
+
+        /// <summary>ドラッグの終わり（ドラッグを始めた項目に来る）。落とされずに終わった（範囲外・Esc・ほかのアプリ）ときは元に戻す。</summary>
+        private void PlaylistNavItem_DropCompleted(UIElement sender, DropCompletedEventArgs args)
+        {
+            if (!_dragDropped && _draggingPlaylistNavItem is { } dragged)
+                RestorePlaylistNavDragPreview(dragged);
+            _draggingPlaylistNavItem = null;
         }
 
         /// <summary>今表示しているプレイリスト詳細のパス（同じプレイリストへの再遷移を省くため）。</summary>
