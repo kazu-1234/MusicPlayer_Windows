@@ -203,7 +203,7 @@
     <value>サードパーティ</value>
   </data>
   <data name="Info_ThirdPartyText.Text" xml:space="preserve">
-    <value>FFmpeg (LGPL v2.1) — https://ffmpeg.org
+    <value>FFmpeg (LGPL v3) — https://ffmpeg.org
 TagLib# (LGPL v2.1) — https://github.com/mono/taglib-sharp
 MusicBrainz / Cover Art Archive — https://musicbrainz.org</value>
   </data>
