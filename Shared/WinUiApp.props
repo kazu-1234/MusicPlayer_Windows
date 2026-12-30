@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    全アプリ共通のビルド設定。各アプリの csproj の先頭で Import する。
+    アプリだけ値を変えたいときは、csproj の PropertyGroup に同じ名前で書く（後に書いた方が優先される）。
+  -->
+  <Import Project="WinUiVersions.props" />
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WindowsPackageType>None</WindowsPackageType>
+    <ApplicationDefaultLanguage>ja-JP</ApplicationDefaultLanguage>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- 非パッケージでも publish 先にアプリの .pri（XAML / 文字列）を出す。無いと起動直後に落ちる -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- 起動処理は各アプリの Program.cs に書くので、自動生成の Main を使わない -->
+    <DefineConstants>DISABLE_XAML_GENERATED_MAIN;DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION</DefineConstants>
+  </PropertyGroup>
+</Project>

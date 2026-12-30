@@ -1,0 +1,65 @@
+<Project>
+  <!--
+    全アプリ共通の参照と、ビルド後の処理。各アプリの csproj の末尾で Import する。
+    アプリ固有のパッケージは csproj に書く。
+  -->
+  <ItemGroup>
+    <!-- Shared\ は別プロジェクト（WinUiShared.csproj）としてビルドする。本体に取り込むと二重定義になる -->
+    <Compile Remove="Shared\**\*" />
+    <None Remove="Shared\**\*" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)WinUiShared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="$(WinUiSettingsControlsVersion)" />
+    <PackageReference Include="Newtonsoft.Json" Version="$(WinUiNewtonsoftJsonVersion)" />
+    <PackageReference Include="TaskScheduler" Version="$(WinUiTaskSchedulerVersion)" />
+    <!-- SDK の部品を選んで参照するアプリ（BlueShift）は、csproj で WinUiAppUseFullSdk を false にする -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WinUiAppSdkVersion)" Condition="'$(WinUiAppUseFullSdk)' != 'false'" />
+  </ItemGroup>
+  <!--
+    dotnet publish（未パッケージ・自己完結）では、アプリ本体の <AssemblyName>.pri が publish フォルダへコピーされないことがある
+    （WinUiShared.pri などは入る）。.pri には XAML と .resw の文言が入っており、無いとインストール版だけが起動直後に
+    何も出さず終了する（Debug 実行は正常・ログにも例外が出ない）。publish の後にビルド出力から明示的にコピーする。
+  -->
+  <Target Name="CopyAppPriToPublishDir" AfterTargets="Publish">
+    <Copy SourceFiles="$(OutDir)$(TargetName).pri"
+          DestinationFolder="$(PublishDir)"
+          Condition="Exists('$(OutDir)$(TargetName).pri')" />
+  </Target>
+  <!--
+    トースト通知（AppNotificationManager）を使うアプリ向け。csproj で WinUiUseToast を true にすると有効になる。
+    自己完結ビルドでは Microsoft.WindowsAppRuntime.Insights.Resource.dll がビルド出力・publish に入らない。
+    2.0.1 では、この DLL が無いと Register() が 0x8007007E で失敗し、通知がトレイのバルーンになった。
+    2.7.2 では DLL が無くても開発 PC で登録できたが、ほかの PC では確かめていないので残している。
+    DLL は NuGet の microsoft.windowsappsdk.runtime にある MSIX（zip 形式）の中にあるので、1 ファイルだけ取り出してコピーする。
+  -->
+  <PropertyGroup Condition="'$(WinUiUseToast)' == 'true'">
+    <WasdkMissingDll>Microsoft.WindowsAppRuntime.Insights.Resource.dll</WasdkMissingDll>
+    <!-- MSIX のフォルダ名は CPU ごと（x64 → win10-x64） -->
+    <WasdkMsixArch Condition="'$(Platform)' == 'ARM64'">arm64</WasdkMsixArch>
+    <WasdkMsixArch Condition="'$(WasdkMsixArch)' == ''">$(Platform)</WasdkMsixArch>
+    <WasdkRuntimeMsix>$(NuGetPackageRoot)microsoft.windowsappsdk.runtime\$(WinUiAppSdkVersion)\tools\MSIX\win10-$(WasdkMsixArch)\Microsoft.WindowsAppRuntime.2.msix</WasdkRuntimeMsix>
+    <!-- 取り出し先は obj の下（IntermediateOutputPath はここではまだ決まっていないので、先に決まる BaseIntermediateOutputPath を使う） -->
+    <WasdkExtractDir>$(BaseIntermediateOutputPath)wasdk-missing\$(WasdkMsixArch)\</WasdkExtractDir>
+  </PropertyGroup>
+
+  <Target Name="CopyMissingWasdkDllToOutput" AfterTargets="Build" Condition="'$(WinUiUseToast)' == 'true'">
+    <!-- MSIX が見つからなければ（NuGet の置き場所が違うなど）ビルドは止めずに警告だけ出す -->
+    <Warning Condition="!Exists('$(WasdkRuntimeMsix)')" Text="$(WasdkMissingDll) を取り出す MSIX が見つかりません: $(WasdkRuntimeMsix)（トースト通知が使えない可能性）" />
+    <Unzip Condition="Exists('$(WasdkRuntimeMsix)')"
+           SourceFiles="$(WasdkRuntimeMsix)"
+           DestinationFolder="$(WasdkExtractDir)"
+           Include="$(WasdkMissingDll)"
+           SkipUnchangedFiles="true" />
+    <Copy Condition="Exists('$(WasdkExtractDir)$(WasdkMissingDll)')"
+          SourceFiles="$(WasdkExtractDir)$(WasdkMissingDll)"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyMissingWasdkDllToPublishDir" AfterTargets="Publish" Condition="'$(WinUiUseToast)' == 'true'">
+    <Copy Condition="Exists('$(WasdkExtractDir)$(WasdkMissingDll)')"
+          SourceFiles="$(WasdkExtractDir)$(WasdkMissingDll)"
+          DestinationFolder="$(PublishDir)" />
+  </Target>
+</Project>

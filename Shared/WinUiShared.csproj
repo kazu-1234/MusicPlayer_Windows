@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="WinUiVersions.props" />
   <PropertyGroup>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
@@ -18,11 +19,11 @@
     <AppendRuntimeIdentifierToOutputPath Condition="'$(RuntimeIdentifier)' != ''">true</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.250402" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.0.1" />
-    <!-- 設定 JSON・更新確認の解析用（全アプリと同じ版に揃える） -->
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-    <PackageReference Include="TaskScheduler" Version="2.12.2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="$(WinUiSettingsControlsVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WinUiAppSdkVersion)" />
+    <!-- 設定 JSON・更新確認の解析用 -->
+    <PackageReference Include="Newtonsoft.Json" Version="$(WinUiNewtonsoftJsonVersion)" />
+    <PackageReference Include="TaskScheduler" Version="$(WinUiTaskSchedulerVersion)" />
   </ItemGroup>
   <!-- publish -r win-x64 の PRI 結合が win-x64\WinUiShared.pri を要求するため複製する -->
   <Target Name="CopyPriForRidPublish" AfterTargets="Build">
