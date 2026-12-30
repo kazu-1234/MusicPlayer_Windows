@@ -1,0 +1,10 @@
+TagLib#（TagLibSharp）2.3.0
+ライセンス: GNU Lesser General Public License v2.1。本文は同じフォルダーの COPYING にあります。
+使い方: 変更していない公式の TagLibSharp.dll を、独立した DLL として同梱しています。利用者は同じ名前の DLL に差し替えられます。
+
+ソースコード
+https://github.com/mono/taglib-sharp/tree/TaglibSharp-2.3.0.0
+https://github.com/mono/taglib-sharp/archive/refs/tags/TaglibSharp-2.3.0.0.zip
+
+配布元のパッケージ
+https://www.nuget.org/packages/TagLibSharp/2.3.0

@@ -5,7 +5,7 @@
 # 以前は csproj・ps1・iss の 3 か所に書いていて、AutoPasswordChanger で食い違っていた。
 #
 # 手順: 版を読む → AppId の重複を確かめる → obj\Release を消す → publish（デバッグ情報なし）
-#       → .pri を確かめる → 不要ファイルを消す → ISCC → （指定時）リポ直下へコピー
+#       → .pri を確かめる → 不要ファイルを消す → ライセンス表示を入れる → ISCC → （指定時）リポ直下へコピー
 
 param(
     # リポのルート（scripts の 1 つ上）
@@ -125,6 +125,47 @@ Get-ChildItem $publishDir -Recurse -File | Where-Object {
     Remove-Item $_.FullName -Force
     Write-Host ("removed {0}" -f $_.Name)
 }
+
+# ── ライセンス表示 ──
+# LICENSE と LICENSE_NOTICE.txt は {app} の直下、部品の原文は {app}\licenses\<部品名>\ に入る（.iss が publish フォルダを丸ごと入れるため）。
+# 原文の置き場所は 2 つ: 全アプリ共通の部品は Shared\licenses、アプリ固有の部品はリポ直下の licenses。
+foreach ($name in "LICENSE", "LICENSE_NOTICE.txt") {
+    Copy-Item (Join-Path $Root $name) $publishDir
+}
+
+# 実際に含まれる部品は deps.json から読む。runtimepack. は .NET 本体の部品に付く接頭辞なので外す
+$depsPath = Join-Path $publishDir ([IO.Path]::ChangeExtension($ExeName, ".deps.json"))
+$deps = Get-Content $depsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$libraries = @($deps.libraries.PSObject.Properties |
+    Where-Object { $_.Value.type -ne "project" } |
+    ForEach-Object { ($_.Name -split "/")[0] -replace "^runtimepack\.", "" })
+
+# フォルダ名と同じ部品と、「フォルダ名.」で始まる部品を、そのフォルダの原文が受け持つ（例: NAudio は NAudio.Core も受け持つ）
+function Test-LicenseCovers([string]$folder, [string]$library) {
+    return $library -eq $folder -or $library.StartsWith("$folder.", [StringComparison]::OrdinalIgnoreCase)
+}
+
+$licensesDir = Join-Path $publishDir "licenses"
+New-Item -ItemType Directory -Path $licensesDir | Out-Null
+$sharedFolders = @(Get-ChildItem (Join-Path $sharedDir "licenses") -Directory | Where-Object {
+    # 共通の原文のうち、このアプリに含まれない部品の分は入れない
+    $folder = $_.Name
+    $libraries | Where-Object { Test-LicenseCovers $folder $_ }
+})
+# アプリ固有の分は、FFmpeg のように deps.json に載らない部品もあるので、すべて入れる
+$appFolders = @(Get-ChildItem (Join-Path $Root "licenses") -Directory -ErrorAction SilentlyContinue)
+$licenseFolders = $sharedFolders + $appFolders
+$licenseFolders | ForEach-Object { Copy-Item $_.FullName $licensesDir -Recurse }
+
+# 部品を足したのに原文を置き忘れたときは、表示の足りない配布物を作らずに止める
+$missing = @($libraries | Where-Object {
+    $library = $_
+    -not ($licenseFolders | Where-Object { Test-LicenseCovers $_.Name $library })
+})
+if ($missing.Count -gt 0) {
+    throw "License text missing for: $($missing -join ', '). Add it to Shared\licenses or licenses."
+}
+Write-Host ("licenses: {0} folders" -f $licenseFolders.Count)
 
 $folderBytes = (Get-ChildItem $publishDir -Recurse -File | Measure-Object Length -Sum).Sum
 $folderMb = [math]::Round($folderBytes / 1MB, 1)

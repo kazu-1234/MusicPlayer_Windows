@@ -1,27 +1,41 @@
-MusicPlayer 使用許諾および免責事項
-========================================
+﻿MusicPlayer
 
-本ソフトウェアをインストールまたは使用する前に、以下の内容をよくお読みください。
-「同意する」を選択した場合、本許諾および免責に同意したものとみなされます。
-
-1. ライセンス
-本ソフトウェアは MIT License のもとで提供されます。原文は同梱の LICENSE ファイルを参照してください。
-
-2. 免責事項
-本ソフトウェアは「現状有姿（AS IS）」で提供されます。商品性、特定目的への適合性、および権利非侵害を含む、明示または黙示を問わず一切の保証はありません。
-
-本ソフトウェアの利用、または利用不能により生じたいかなる損害（データの損失、機器の故障、業務の中断、逸失利益、第三者への請求などを含みますがこれらに限りません）についても、開発者および著作権者は一切の責任を負いません。
-
-本ソフトウェアはタグ編集・形式変換・プレイリスト保存などで音楽ファイルやプレイリストを書き換えます。大切なファイルは事前にバックアップしてください。
-
-本ソフトウェアの使用はすべて自己責任で行ってください。
-
-3. 同梱・利用しているサードパーティ
-- FFmpeg（LGPL v2.1）: 形式変換と CD 取り込みの変換に使用します。別プロセスとして起動する実行ファイル（ffmpeg\ffmpeg.exe）を同梱しています。ライセンス文は ffmpeg\LICENSE.txt、ソースコードは https://ffmpeg.org および https://github.com/BtbN/FFmpeg-Builds から入手できます。
-- TagLib#（LGPL v2.1）: 音楽タグの読み書きに使用します。https://github.com/mono/taglib-sharp
-- MusicBrainz / Cover Art Archive: CD の曲情報とジャケットの取得に使用します（インターネット接続時のみ）。https://musicbrainz.org
-
-4. CD 取り込みについて
-CD の取り込みは、私的使用の範囲など各国の法律で認められた範囲で行ってください。
+MIT License
 
 Copyright (c) 2026 kazu-1234
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+----
+本ソフトウェアは無保証です。使用はすべて自己責任で行ってください。
+使用により生じたいかなる損害についても、開発者は一切の責任を負いません。
+
+音楽ファイルの書き換え
+本ソフトウェアはタグ編集・形式変換・プレイリスト保存などで音楽ファイルやプレイリストを書き換えます。大切なファイルは事前にバックアップしてください。
+
+CD 取り込みについて
+CD の取り込みは、私的使用の範囲など各国の法律で認められた範囲で行ってください。
+
+第三者の部品
+本ソフトウェアには第三者の部品が含まれます。各部品には、それぞれのライセンスが適用されます。
+内容はインストール先の licenses フォルダーにあります。
+Microsoftの部品には、Microsoftのライセンス条項が適用されます。
+FFmpeg（LGPL v3）は、形式変換と CD 取り込みの変換に使用します。別プロセスとして起動する実行ファイル ffmpeg\ffmpeg.exe を同梱しています。LGPL v3 と GPL v3 の本文、ソースコードの場所は licenses\FFmpeg フォルダーにあります。
+TagLib#（LGPL v2.1）は、音楽タグの読み書きに使用します。ライセンス文とソースコードの場所は licenses\TagLibSharp フォルダーにあります。
+MusicBrainz / Cover Art Archive は、インターネット接続時に CD の曲情報とジャケットの取得に使用します。https://musicbrainz.org
+インストールを続けると、これらの条件にも同意したものとみなされます。

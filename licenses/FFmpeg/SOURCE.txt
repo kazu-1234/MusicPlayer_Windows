@@ -1,0 +1,14 @@
+FFmpeg n9.0.2-28-g669f5ab083-20261015
+ライセンス: GNU Lesser General Public License v3 以降。--enable-version3 を付けた LGPL 版のビルドです。
+本文: COPYING.LGPLv3 が LGPL v3、COPYING.GPLv3 が GPL v3 です。LGPL v3 は GPL v3 に追加の許可を加えたものなので、両方を入れています。
+使い方: 変更していない公式ビルドの ffmpeg.exe を、別のプログラムとして起動しています。利用者は同じ名前の ffmpeg.exe に差し替えられます。
+
+FFmpeg のソースコード
+https://github.com/FFmpeg/FFmpeg/commit/669f5ab083c7732c10f1ce9e4f1915960dd88457
+https://github.com/FFmpeg/FFmpeg/archive/669f5ab083c7732c10f1ce9e4f1915960dd88457.zip
+
+ビルド手順と、組み込まれている外部ライブラリの入手先
+https://github.com/BtbN/FFmpeg-Builds/tree/63ac3265b0789ea16c7b1f8351cd2ad195a28722
+各ライブラリの入手先と版は scripts.d フォルダーにあります。
+
+ビルドの設定は「ffmpeg.exe -version」で表示できます。

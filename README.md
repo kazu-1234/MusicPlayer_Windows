@@ -38,7 +38,7 @@ Windows 向けの軽量な音楽プレーヤーです（WinUI 3 / Windows App SD
 
 [MIT License](LICENSE)
 
-同梱・利用しているサードパーティ（FFmpeg / TagLib# は LGPL v2.1）については [LICENSE_NOTICE.txt](LICENSE_NOTICE.txt) を参照してください。
+同梱・利用しているサードパーティ（FFmpeg は LGPL v3、TagLib# は LGPL v2.1）については [LICENSE_NOTICE.txt](LICENSE_NOTICE.txt) を参照してください。
 
 ## 免責事項
 
