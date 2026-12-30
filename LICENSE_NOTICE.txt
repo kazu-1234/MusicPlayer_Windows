@@ -35,7 +35,7 @@ CD の取り込みは、私的使用の範囲など各国の法律で認めら�
 本ソフトウェアには第三者の部品が含まれます。各部品には、それぞれのライセンスが適用されます。
 内容はインストール先の licenses フォルダーにあります。
 Microsoftの部品には、Microsoftのライセンス条項が適用されます。
-FFmpeg（LGPL v3）は、形式変換と CD 取り込みの変換に使用します。別プロセスとして起動する実行ファイル ffmpeg\ffmpeg.exe を同梱しています。LGPL v3 と GPL v3 の本文、ソースコードの場所は licenses\FFmpeg フォルダーにあります。
+FFmpeg（LGPL v3）は、形式変換と CD 取り込みの変換に使用します。別プロセスとして起動する実行ファイル ffmpeg\ffmpeg.exe を同梱しています。LGPL v3 と GPL v3 の本文、組み込まれている外部ライブラリのライセンス、ソースコードの場所は licenses\FFmpeg フォルダーにあります。
 TagLib#（LGPL v2.1）は、音楽タグの読み書きに使用します。ライセンス文とソースコードの場所は licenses\TagLibSharp フォルダーにあります。
 MusicBrainz / Cover Art Archive は、インターネット接続時に CD の曲情報とジャケットの取得に使用します。https://musicbrainz.org
 インストールを続けると、これらの条件にも同意したものとみなされます。

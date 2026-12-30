@@ -1,0 +1,331 @@
+ffmpeg.exe に組み込まれている外部ライブラリの一覧
+
+ライセンスの原文は、この場所にある同じ名前のフォルダーに入っています。
+各行は、名前、入手先、版の順です。ビルド手順は 1 つ上のフォルダーの SOURCE.txt にあります。
+
+amf | https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git | 6277e353fd625121a8f627b1d0540323ef372a49
+aom | https://aomedia.googlesource.com/aom | b4ce2cd097b00921b0327bfb5f07b5f8361ade99
+brotli | https://github.com/google/brotli.git | a3abcbee0d945e51dddeec81e647ffe0cde182c2
+cairo | https://gitlab.freedesktop.org/cairo/cairo.git | 74755964edef651691d5cd36ff140108298e4e6e
+chromaprint | https://github.com/acoustid/chromaprint.git | aed8eba2202dd9d7b3b0a56c77904cc805490d72
+dav1d | https://code.videolan.org/videolan/dav1d.git | 9711965b60bb692ae24004659acf61f5c7d9ed61
+fast_float | https://github.com/fastfloat/fast_float | 97b54ca9e75f5303507699d27c6b4f4efe4641a1
+ffnvcodec | https://github.com/FFmpeg/nv-codec-headers.git | eddcea9e27f6b772057c9b3f87de2cc1737faffc
+fftw3 | https://github.com/FFTW/fftw3.git | 93ed4c786934aec9946f8dda4b4e3eb08f8be41c
+fontconfig | https://gitlab.freedesktop.org/fontconfig/fontconfig.git | bd8f7b597de96761750d0365abb49b19d2f8d5c3
+freetype | https://gitlab.freedesktop.org/freetype/freetype.git | d333439633039de426f943f28a2926c7f97b5ae5
+fribidi | https://github.com/fribidi/fribidi.git | 4c914a92e94a9fe4f30ae83a1130099841566448
+gcc-runtime | https://gcc.gnu.org/git/gcc.git | releases/gcc-16.2.0
+glad | https://github.com/Dav1dde/glad | 73db193f853e2ee079bf3ca8a64aa2eaf6459043
+glib | https://github.com/GNOME/glib.git | 5a124d1e66a6c2dc56989303b4d6d4781c2952ed
+glslang | https://github.com/KhronosGroup/glslang | e1b562a8bed273a02f30b59b66a5d499793cede5
+gme | https://github.com/libgme/game-music-emu.git | f68963b1de0633149b05732113d3c3113c6f63a1
+gmp | https://github.com/BtbN/gmplib.git | 763b40df71c0f4d5f5d7b33dc55038c8c9377ecf
+gnulib | https://git.savannah.gnu.org/git/gnulib.git | eb72eb6f75f5621c5d648acd11467fd124584617
+graphengine | https://github.com/sekrit-twc/graphengine | cb5b2ce13384ec2491f0c37256ea210034799f69
+gvdb | https://github.com/GNOME/gvdb | 2b42fc75f09dbe1cd1057580b5782b08f2dcb400
+harfbuzz | https://github.com/harfbuzz/harfbuzz.git | b3bab62307017934dd7f532c52a696fefb12b3ad
+highway | https://github.com/google/highway | 457c891775a7397bdb0376bb1031e6e027af1c48
+kvazaar | https://github.com/ultravideo/kvazaar.git | 2b06691bb5844404c0e703f12a5d7b0fee914ec7
+lame | https://svn.code.sf.net/p/lame/svn/trunk/lame | r6835
+lcevcdec | https://github.com/v-novaltd/LCEVCdec.git | 17804ac54db8fbb42717f3275b1e73f3c0b067d3
+lcms2 | https://github.com/mm2/Little-CMS.git | 35cef8775e0ab46f0dda0b46aae1e69d27524432
+libaribb24 | https://github.com/nkoriyama/aribb24.git | 5e9be272f96e00f15a2f3c5f8ba7e124862aec38
+libaribcaption | https://github.com/xqq/libaribcaption.git | c64c23b8905ba514b87c9789269e9f66f949ffe0
+libass | https://github.com/libass/libass.git | f61db567e6593df3470e91594bcd4ad2d0473aff
+libbluray | https://code.videolan.org/videolan/libbluray.git | a24f4fad4d62893de647abc8671397747b2359dd
+libffi | https://github.com/libffi/libffi.git | bc553867367246d140cd156f060bd0409f57f157
+libiconv | https://git.savannah.gnu.org/git/libiconv.git | 1df3087ba8110c7f3ed3eb5f8869b814dbbe00b0
+libjxl | https://github.com/libjxl/libjxl.git | b87738951c1254cd8cccaa6d47712ba735da56d8
+libogg | https://github.com/xiph/ogg.git | 06a5e0262cdc28aa4ae6797627a783b5010440f0
+libopus | https://github.com/xiph/opus.git | 503d81b138d76621aae4b12786e90de48aa8db3a
+libplacebo | https://code.videolan.org/videolan/libplacebo.git | 1937beef3a2f508266c68efea1491e3fc4600e04
+libpng | https://github.com/glennrp/libpng.git | 964b4135949703b705fc760fc3fb546b86e5ab47
+librist | https://code.videolan.org/rist/librist.git | 4f45ef8f78983892d52ccd52d9f675435b23738f
+librsvg | https://github.com/GNOME/librsvg.git | 7612431eb02dc009319094f8513d63c1faaecfb4
+libsamplerate | https://github.com/libsndfile/libsamplerate.git | 0844c208f683527c08ea8a80acc13b398aa9c8bf
+libssh | https://gitlab.com/libssh/libssh-mirror.git | 76e0a8639e61436c28d877586f65a7707edc6ee5
+libtheora | https://github.com/xiph/theora.git | 28fd5ec77f0ad0e07a371cef1047828116f6bd8a
+libudfread | https://code.videolan.org/videolan/libudfread.git | b0bc6957e7e07d5f35391f210596d9eb71cffdd9
+libunibreak | https://github.com/adah1972/libunibreak.git | 28a2756b864c343f438cd22537d49d394d4666a5
+libva | https://github.com/intel/libva.git | 6b07f7100512817f736967e899b8c26313c20623
+libvorbis | https://github.com/xiph/vorbis.git | 1b75110b5a2754ba1931d82dd83cb822b266a21d
+libvpx | https://chromium.googlesource.com/webm/libvpx | 5e680f30801d03c21078f8c4b772464752516211
+libwebp | https://chromium.googlesource.com/webm/libwebp | 5c168cd23b1872969c38e34b01b04dcf29849288
+libxml2 | https://github.com/GNOME/libxml2.git | 91586dc6742ab335682235120363f6e126eea5e2
+libzmq | https://github.com/zeromq/libzmq.git | 46493370217ac135246617fa2f6ac819d8b61bfc
+lilv | https://github.com/lv2/lilv.git | 4b8f30055fa5cb4134a2eb45fc1555bc04289314
+lv2 | https://github.com/lv2/lv2.git | 3c57dae600a5ad8d05acd53ee3490f7d91cb7be6
+mbedtls | https://github.com/ARMmbed/mbedtls.git | v4.2.0
+mingw | https://git.code.sf.net/p/mingw-w64/mingw-w64.git | 57b595039040eaa15bece85b7cc71d952281b269
+mingw-std-threads | https://github.com/meganz/mingw-std-threads.git | c931bac289dd431f1dd30fc4a5d1a7be36668073
+onevpl | https://github.com/intel/libvpl.git | 674d015bcb294bc39fa276e99a652ea045423e82
+openal | https://github.com/kcat/openal-soft.git | c89b8cf7bba4822f230c69f0a6696a52e5322dca
+openapv | https://github.com/AcademySoftwareFoundation/openapv.git | a58ce739be0dfb083643d929aee8f0e0ba9bdf63
+opencl-headers | https://github.com/KhronosGroup/OpenCL-Headers.git | e6060189f4ebe8b52d885c37af71b9a50c272154
+opencl-icd-loader | https://github.com/KhronosGroup/OpenCL-ICD-Loader.git | 5192c84f8059e5f703e5452929b613f9487f6e4c
+opencore-amr | https://git.code.sf.net/p/opencore-amr/code | 7dba8c32238418ce0b316a852b2224df586ca896
+openh264 | https://github.com/cisco/openh264.git | 8b2d28faade10d74d99ac80e199aef664c9c5a3b
+openjpeg | https://github.com/uclouvain/openjpeg.git | 8314119b067c0fc77834731168daaebd379fdb12
+openmpt | https://github.com/OpenMPT/openmpt.git | f83cedb0cd5446e4dfaa83ac97e3087107e26767
+openssl | https://github.com/openssl/openssl.git | openssl-3.6.4
+pango | https://github.com/GNOME/pango.git | 8e74c27c113c98664b77272d16b14bbce542c184
+pcre2 | https://github.com/PCRE2Project/pcre2.git | 09eb19dc1102b34e7557408f33318364cb97d2b0
+pixman | https://gitlab.freedesktop.org/pixman/pixman.git | 96c04d1b87934dc4b9396197a2dff737698ab310
+rav1e | https://github.com/xiph/rav1e.git | 31435de9d76fddd38f6dcc31d4014574cebb2092
+rust-std | https://github.com/rust-lang/rust
+sdl | https://github.com/libsdl-org/SDL.git | b90ac95029d801c5abc59472ba8e2200dff31e1e
+serd | https://github.com/drobilla/serd.git | b6053bb2a4533e6a8e3821c1061f140d5e666938
+shaderc | https://github.com/google/shaderc.git | a8abeb0b8a9d4b11e3d59ca9f4550b8213e733ab
+snappy | https://github.com/google/snappy.git | 9c28114a38866f6deeaa826db918293bc28ae410
+sord | https://github.com/drobilla/sord.git | 4b5232bb91e7f2f1b84df384494d073fabbcd312
+soxr | https://git.code.sf.net/p/soxr/code | 945b592b70470e29f917f4de89b4281fbbd540c0
+spirv-cross | https://github.com/KhronosGroup/SPIRV-Cross.git | aa217aeb6c9f0ace7a0ab233b28807edf45eb165
+spirv-headers | https://github.com/KhronosGroup/SPIRV-Headers.git | 2b7475f6d664efbad4d4315c94ecec9640831e5b
+spirv-tools | https://github.com/KhronosGroup/SPIRV-Tools | ef96ed763b43b59b33b31b362f09a02b729fa1c9
+sratom | https://github.com/lv2/sratom.git | 9e8ee84eed502e6030ce8bb49694fd28542b08fc
+srt | https://github.com/Haivision/srt.git | ff8ab25c57aece5b7351defe36dacc94fc28527f
+svtav1 | https://gitlab.com/AOMediaCodec/SVT-AV1.git | 5ed9ffbcb5086da23f30fe9bc5b00145358462da
+tf-psa-crypto | https://github.com/Mbed-TLS/TF-PSA-Crypto | 73c5da561c8e5253db7b1fb440eda86fde8d8024
+twolame | https://github.com/njh/twolame.git | 6fced852d4d5cfad58cf9dbe3ea619b08e87d398
+uavs3d | https://github.com/uavs3/uavs3d.git | 0e20d2c291853f196c68922a264bcd8471d75b68
+vapoursynth | https://github.com/vapoursynth/vapoursynth.git | R80
+vmaf | https://github.com/Netflix/vmaf.git | 86da14d0306a138fd3f01319860b905169746516
+vulkan-headers | https://github.com/KhronosGroup/Vulkan-Headers.git | v1.4.363
+vulkan-shim-loader | https://github.com/BtbN/Vulkan-Shim-Loader.git | 65b3936528cd92eb4ea3de485d03f858a3850484
+vvenc | https://github.com/fraunhoferhhi/vvenc.git | b1cfb2ad495af6ae4cc214b7a060e8b4166c4629
+xxhash | https://github.com/Cyan4973/xxHash.git | 680bf463fa1ca0461b9a7c2dab7556e1f54cf4cf
+xz | https://github.com/tukaani-project/xz.git | 3b1efb04d17c3a9ef7f473d73af13f1531428ffe
+zimg | https://github.com/sekrit-twc/zimg.git | 67e0603271c080e22c8429856dd4a8a56587e61e
+zix | https://github.com/drobilla/zix.git | 17d632393f5addb6fa24dda2927b96515407cca7
+zlib | https://github.com/madler/zlib.git | 767c4c947852e143f582c85f14cf573411df1b35
+zstd | https://github.com/facebook/zstd.git | 01b7154f1172432f8abe9b3bb9909e14a1176b7d
+zvbi | https://github.com/zapping-vbi/zvbi | d3a5ee9f2b047bf16cd1ee5ccf6ec05ee75409d0
+
+Rust の部品
+librav1e と librsvg に組み込まれる部品です。原文は rust-crates フォルダーにあります。
+各行は、名前、版、ライセンスの順です。入手先は https://crates.io/crates/<名前>/<版> です。
+
+adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0
+ahash | 0.8.12 | MIT OR Apache-2.0
+aho-corasick | 1.1.5 | Unlicense OR MIT
+aligned | 0.4.2 | MIT OR Apache-2.0
+aligned-vec | 0.6.4 | MIT
+anstream | 0.6.19 | MIT OR Apache-2.0
+anstyle | 1.0.11 | MIT OR Apache-2.0
+anstyle-parse | 0.2.7 | MIT OR Apache-2.0
+anstyle-query | 1.1.3 | MIT OR Apache-2.0
+anstyle-wincon | 3.0.9 | MIT OR Apache-2.0
+anyhow | 1.0.98 | MIT OR Apache-2.0
+approx | 0.5.1 | Apache-2.0
+arrayvec | 0.7.6 | MIT OR Apache-2.0
+as-slice | 0.2.1 | MIT OR Apache-2.0
+av-data | 0.4.4 | MIT
+av-metrics | 0.9.1 | MIT
+av-scenechange | 0.14.1 | MIT
+av1-grain | 0.2.4 | BSD-2-Clause
+bitflags | 2.13.2 | MIT OR Apache-2.0
+bitreader | 0.3.11 | MIT OR Apache-2.0
+bitstream-io | 4.2.0 | MIT/Apache-2.0
+byte-slice-cast | 1.2.3 | MIT
+bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT
+byteorder | 1.5.0 | Unlicense OR MIT
+byteorder-lite | 0.1.0 | Unlicense OR MIT
+bytes | 1.12.1 | MIT
+cairo-rs | 0.22.9 | MIT
+cairo-sys-rs | 0.22.9 | MIT
+cast | 0.3.0 | MIT OR Apache-2.0
+cfg-if | 1.0.1 | MIT OR Apache-2.0
+cfg-if | 1.0.5 | MIT OR Apache-2.0
+clap | 4.5.40 | MIT OR Apache-2.0
+clap_builder | 4.5.40 | MIT OR Apache-2.0
+clap_complete | 4.5.54 | MIT OR Apache-2.0
+clap_lex | 0.7.5 | MIT OR Apache-2.0
+color_quant | 1.1.0 | MIT
+colorchoice | 1.0.4 | MIT OR Apache-2.0
+console | 0.15.11 | MIT
+core2 | 0.4.0 | Apache-2.0 OR MIT
+core_detect | 1.0.0 | MIT/Apache-2.0
+crc32fast | 1.5.2 | MIT OR Apache-2.0
+crossbeam | 0.8.4 | MIT OR Apache-2.0
+crossbeam-channel | 0.5.15 | MIT OR Apache-2.0
+crossbeam-deque | 0.8.6 | MIT OR Apache-2.0
+crossbeam-deque | 0.8.8 | MIT OR Apache-2.0
+crossbeam-epoch | 0.9.18 | MIT OR Apache-2.0
+crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0
+crossbeam-queue | 0.3.12 | MIT OR Apache-2.0
+crossbeam-utils | 0.8.21 | MIT OR Apache-2.0
+crossbeam-utils | 0.8.23 | MIT OR Apache-2.0
+cssparser | 0.37.0 | MPL-2.0
+cssparser-color | 0.5.0 | MPL-2.0
+data-url | 0.3.2 | MIT OR Apache-2.0
+dav1d | 0.11.1 | MIT
+dav1d-sys | 0.8.3 | MIT
+derive_more | 2.1.1 | MIT
+dtoa | 1.0.11 | MIT OR Apache-2.0
+dtoa-short | 0.3.5 | MPL-2.0
+either | 1.15.0 | MIT OR Apache-2.0
+either | 1.18.0 | MIT OR Apache-2.0
+encode_unicode | 1.0.0 | Apache-2.0 OR MIT
+encoding_rs | 0.8.41 | (Apache-2.0 OR MIT) AND BSD-3-Clause
+equator | 0.4.2 | MIT
+fallible_collections | 0.4.9 | MIT/Apache-2.0
+fastrand | 2.5.0 | Apache-2.0 OR MIT
+fdeflate | 0.3.7 | MIT OR Apache-2.0
+fern | 0.7.1 | MIT
+flate2 | 1.1.10 | MIT OR Apache-2.0
+float-cmp | 0.10.0 | MIT
+form_urlencoded | 1.2.2 | MIT OR Apache-2.0
+futures-channel | 0.3.34 | MIT OR Apache-2.0
+futures-core | 0.3.34 | MIT OR Apache-2.0
+futures-executor | 0.3.34 | MIT OR Apache-2.0
+futures-io | 0.3.34 | MIT OR Apache-2.0
+futures-task | 0.3.34 | MIT OR Apache-2.0
+futures-util | 0.3.34 | MIT OR Apache-2.0
+gif | 0.14.2 | MIT OR Apache-2.0
+gio | 0.22.9 | MIT
+gio-sys | 0.22.9 | MIT
+glib | 0.22.9 | MIT
+glib-sys | 0.22.9 | MIT
+gobject-sys | 0.22.9 | MIT
+hashbrown | 0.13.2 | MIT OR Apache-2.0
+heck | 0.5.0 | MIT OR Apache-2.0
+icu_collections | 2.3.0 | Unicode-3.0
+icu_locale_core | 2.3.0 | Unicode-3.0
+icu_normalizer | 2.3.0 | Unicode-3.0
+icu_normalizer_data | 2.3.0 | Unicode-3.0
+icu_properties | 2.3.0 | Unicode-3.0
+icu_properties_data | 2.3.0 | Unicode-3.0
+icu_provider | 2.3.1 | Unicode-3.0
+idna | 1.1.0 | MIT OR Apache-2.0
+idna_adapter | 1.2.2 | Apache-2.0 OR MIT
+image | 0.25.10 | MIT OR Apache-2.0
+image-webp | 0.2.4 | MIT OR Apache-2.0
+is_terminal_polyfill | 1.70.1 | MIT OR Apache-2.0
+itertools | 0.10.5 | MIT/Apache-2.0
+itertools | 0.14.0 | MIT OR Apache-2.0
+itertools | 0.15.0 | MIT OR Apache-2.0
+itoa | 1.0.18 | MIT OR Apache-2.0
+lab | 0.11.0 | MIT
+language-tags | 0.3.2 | MIT/Apache-2.0
+lazy_static | 1.5.0 | MIT OR Apache-2.0
+libc | 0.2.172 | MIT OR Apache-2.0
+libc | 0.2.189 | MIT OR Apache-2.0
+litemap | 0.8.3 | Unicode-3.0
+locale_config | 0.3.0 | MIT
+lock_api | 0.4.14 | MIT OR Apache-2.0
+log | 0.4.34 | MIT OR Apache-2.0
+markup5ever | 0.39.0 | MIT OR Apache-2.0
+matrixmultiply | 0.3.11 | MIT/Apache-2.0
+maybe-rayon | 0.1.1 | MIT
+memchr | 2.7.5 | Unlicense OR MIT
+memchr | 2.8.3 | Unlicense OR MIT
+minimal-lexical | 0.2.1 | MIT/Apache-2.0
+miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0
+miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0
+moxcms | 0.8.1 | BSD-3-Clause OR Apache-2.0
+mp4parse | 0.17.0 | MPL-2.0
+multiversion | 0.9.0 | MIT OR Apache-2.0
+nalgebra | 0.35.0 | Apache-2.0
+new_debug_unreachable | 1.0.6 | MIT
+nom | 7.1.3 | MIT
+nom | 8.0.0 | MIT
+num-bigint | 0.4.6 | MIT OR Apache-2.0
+num-bigint | 0.4.8 | MIT OR Apache-2.0
+num-complex | 0.4.6 | MIT OR Apache-2.0
+num-integer | 0.1.46 | MIT OR Apache-2.0
+num-integer | 0.1.47 | MIT OR Apache-2.0
+num-rational | 0.4.2 | MIT OR Apache-2.0
+num-traits | 0.2.19 | MIT OR Apache-2.0
+once_cell | 1.21.3 | MIT OR Apache-2.0
+once_cell | 1.21.4 | MIT OR Apache-2.0
+once_cell_polyfill | 1.70.1 | MIT OR Apache-2.0
+pango | 0.22.9 | MIT
+pango-sys | 0.22.9 | MIT
+pangocairo | 0.22.9 | MIT
+pangocairo-sys | 0.22.9 | MIT
+parking_lot | 0.12.5 | MIT OR Apache-2.0
+parking_lot_core | 0.9.12 | MIT OR Apache-2.0
+percent-encoding | 2.3.2 | MIT OR Apache-2.0
+phf | 0.13.1 | MIT
+phf_generator | 0.13.1 | MIT
+phf_shared | 0.13.1 | MIT
+phf_shared | 0.14.0 | MIT
+pin-project-lite | 0.2.17 | Apache-2.0 OR MIT
+png | 0.18.1 | MIT OR Apache-2.0
+potential_utf | 0.1.6 | Unicode-3.0
+precomputed-hash | 0.1.1 | MIT
+proc-macro2 | 1.0.107 | MIT OR Apache-2.0
+proc-macro2 | 1.0.95 | MIT OR Apache-2.0
+profiling | 1.0.16 | MIT OR Apache-2.0
+pxfm | 0.1.30 | BSD-3-Clause OR Apache-2.0
+quick-error | 2.0.1 | MIT/Apache-2.0
+quote | 1.0.40 | MIT OR Apache-2.0
+quote | 1.0.47 | MIT OR Apache-2.0
+rawpointer | 0.2.1 | MIT/Apache-2.0
+rayon | 1.10.0 | MIT OR Apache-2.0
+rayon | 1.12.0 | MIT OR Apache-2.0
+rayon-core | 1.12.1 | MIT OR Apache-2.0
+rayon-core | 1.13.0 | MIT OR Apache-2.0
+rctree | 0.6.0 | MIT
+regex | 1.13.1 | MIT OR Apache-2.0
+regex-automata | 0.4.18 | MIT OR Apache-2.0
+regex-syntax | 0.8.11 | MIT OR Apache-2.0
+rgb | 0.8.53 | MIT
+rustc-hash | 2.1.3 | Apache-2.0 OR MIT
+safe_arch | 1.2.0 | Zlib OR Apache-2.0 OR MIT
+scan_fmt | 0.2.6 | MIT
+scopeguard | 1.2.0 | MIT OR Apache-2.0
+selectors | 0.40.0 | MPL-2.0
+serde | 1.0.229 | MIT OR Apache-2.0
+serde_core | 1.0.229 | MIT OR Apache-2.0
+servo_arc | 0.4.3 | MIT OR Apache-2.0
+simba | 0.10.2 | Apache-2.0
+simd-adler32 | 0.3.10 | MIT
+simdutf8 | 0.1.5 | MIT OR Apache-2.0
+siphasher | 1.0.3 | MIT/Apache-2.0
+slab | 0.4.12 | MIT
+smallvec | 1.16.1 | MIT OR Apache-2.0
+stable_deref_trait | 1.2.0 | MIT/Apache-2.0
+stable_deref_trait | 1.2.1 | MIT OR Apache-2.0
+static_assertions | 1.1.0 | MIT OR Apache-2.0
+string_cache | 0.10.0 | MIT OR Apache-2.0
+string_cache | 0.9.0 | MIT OR Apache-2.0
+syn | 2.0.102 | MIT OR Apache-2.0
+syn | 2.0.119 | MIT OR Apache-2.0
+syn | 3.0.6 | MIT OR Apache-2.0
+synstructure | 0.14.0 | MIT
+tendril | 0.5.1 | MIT OR Apache-2.0
+terminal_size | 0.4.2 | MIT OR Apache-2.0
+thiserror | 1.0.69 | MIT OR Apache-2.0
+thiserror | 2.0.12 | MIT OR Apache-2.0
+tinystr | 0.8.4 | Unicode-3.0
+tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT
+typenum | 1.20.1 | MIT OR Apache-2.0
+unicode-ident | 1.0.18 | (MIT OR Apache-2.0) AND Unicode-3.0
+unicode-ident | 1.0.26 | (MIT OR Apache-2.0) AND Unicode-3.0
+unicode-width | 0.2.1 | MIT OR Apache-2.0
+url | 2.5.8 | MIT OR Apache-2.0
+utf8_iter | 1.0.4 | Apache-2.0 OR MIT
+utf8parse | 0.2.2 | Apache-2.0 OR MIT
+v_frame | 0.3.9 | BSD-2-Clause
+web_atoms | 0.2.6 | MIT OR Apache-2.0
+weezl | 0.1.12 | MIT OR Apache-2.0
+wide | 1.7.1 | Zlib OR Apache-2.0 OR MIT
+winapi | 0.3.9 | MIT/Apache-2.0
+winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0
+windows-link | 0.2.1 | MIT OR Apache-2.0
+windows-sys | 0.59.0 | MIT OR Apache-2.0
+windows-sys | 0.61.2 | MIT OR Apache-2.0
+windows-targets | 0.52.6 | MIT OR Apache-2.0
+windows_x86_64_gnu | 0.52.6 | MIT OR Apache-2.0
+writeable | 0.6.4 | Unicode-3.0
+xml5ever | 0.39.0 | MIT OR Apache-2.0
+y4m | 0.8.0 | MIT
+yoke | 0.8.3 | Unicode-3.0
+zerocopy | 0.8.57 | BSD-2-Clause OR Apache-2.0 OR MIT
+zerofrom | 0.1.8 | Unicode-3.0
+zerotrie | 0.2.5 | Unicode-3.0
+zerovec | 0.11.8 | Unicode-3.0
+zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib
+zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib
