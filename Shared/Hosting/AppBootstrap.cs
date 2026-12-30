@@ -24,7 +24,7 @@ public static class AppBootstrap
 
     /// <summary>
     /// Program.Main の中身。--exit は WinUI を起動せずに既存プロセスへ終了依頼して戻る
-    /// （終了経路は既存プロセス側の ExitApplication → Application.Exit の 1 本だけ）。
+    /// （終了経路は既存プロセス側の ExitApplication → Environment.Exit の 1 本だけ）。
     /// </summary>
     /// <param name="args">Main の引数。</param>
     /// <param name="profile">このアプリの AppProfile（ここで AppHost に登録する）。</param>

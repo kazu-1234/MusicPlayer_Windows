@@ -1,10 +1,14 @@
 <Project>
   <!--
-    全アプリ共通のパッケージの版。版を上げるときは、テンプレートのこのファイルだけを直す。
+    全アプリ共通の、.NET とパッケージの版。版を上げるときは、テンプレートのこのファイルだけを直す。
     直したら scripts\sync-all-apps.ps1 で全アプリの Shared\ へ配る。
-    Windows App SDK を上げたら、Shared\licenses の原文も新しい版のものに差し替える。
+    Windows App SDK か .NET を上げたら、licenses の原文も新しい版のものに差し替える。
   -->
   <PropertyGroup>
+    <!-- .NET 10 は長期サポート版で、2028-11-14 まで更新が出る。後ろの 19041 は使う Windows の API の版 -->
+    <WinUiTargetFramework>net10.0-windows10.0.19041.0</WinUiTargetFramework>
+    <!-- .NET と同じ番号で出る Microsoft のパッケージ（System.IO.Ports・Microsoft.Data.Sqlite など）の版。使うアプリの csproj が読む -->
+    <WinUiDotNetPackageVersion>10.0.16</WinUiDotNetPackageVersion>
     <!-- 2.4.0 より前には戻さない（同梱の WinUI の利用条件が、第三者への配布を認めていないため） -->
     <WinUiAppSdkVersion>2.7.2</WinUiAppSdkVersion>
     <!-- Windows App SDK が使う Windows ML の版。使わない部品を外す BlueShift だけが直接参照する -->

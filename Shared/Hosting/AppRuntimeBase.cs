@@ -47,7 +47,9 @@ public abstract class AppRuntimeBase : IDisposable
     /// <summary>二重起動リスナーが名前付きイベントを待つ間隔。この間隔でファイル信号も確認する。</summary>
     private const int ListenerPollMs = 500;
 
-    private readonly Application _app;
+    /// <summary>終了時に、画面が登録した仕上げ処理（FlushOnExit）を待つ上限。固まっても終了できるようにする。</summary>
+    private const int ExitFlushTimeoutMs = 3000;
+
     private readonly IAppHostSettings _hostSettings;
 
     private Window? _mainWindow;
@@ -70,11 +72,11 @@ public abstract class AppRuntimeBase : IDisposable
     private Timer? _debuggerDetachTimer;
 #endif
 
-    /// <param name="app">Application（終了時に Exit を呼ぶ）。</param>
+    /// <param name="app">Application（WinUI の起動後に作られていることの確認だけに使う）。</param>
     /// <param name="settings">アプリの設定。テーマ・トレイ非表示・自動起動・更新確認・窓位置に使う。</param>
     protected AppRuntimeBase(Application app, IAppHostSettings settings)
     {
-        _app = app ?? throw new ArgumentNullException(nameof(app));
+        ArgumentNullException.ThrowIfNull(app);
         _hostSettings = settings ?? throw new ArgumentNullException(nameof(settings));
 
         // 二重起動リスナーやタイマーは BG スレッドから来るため、UI スレッドの Dispatcher を起動時に保持する
@@ -452,6 +454,32 @@ public abstract class AppRuntimeBase : IDisposable
     // ───────── 終了 ─────────
 
     /// <summary>
+    /// 終了の前に終わらせたい処理（保存待ちの書き込み・通信の切断など）を画面から登録する。UI スレッドで呼ばれ、
+    /// 返した Task が終わるまで（上限 ExitFlushTimeoutMs）プロセスの終了を待つ。
+    /// Unloaded に書くだけでは足りない。× で閉じたときの Unloaded は、プロセスの終了より後になって呼ばれないことがある。
+    /// 登録は Loaded、解除は Unloaded で行う（解除しないとページが解放されない）。
+    /// </summary>
+    public event Func<Task>? FlushOnExit;
+
+    /// <summary>登録された仕上げ処理をすべて始め、全部の終わりを表す Task を返す（1 つが失敗しても残りは続ける）。</summary>
+    private Task StartExitFlush()
+    {
+        if (FlushOnExit is not { } handlers)
+            return Task.CompletedTask;
+
+        var tasks = new List<Task>();
+        foreach (Func<Task> handler in handlers.GetInvocationList().Cast<Func<Task>>())
+            tasks.Add(RunOneAsync(handler));
+        return Task.WhenAll(tasks);
+
+        static async Task RunOneAsync(Func<Task> handler)
+        {
+            try { await handler(); }
+            catch (Exception ex) { AppHost.AppendLifetimeLog($"exit-flush-failed {ex.GetType().Name}: {ex.Message}"); }
+        }
+    }
+
+    /// <summary>
     /// アプリを完全終了する唯一の入口（トレイの「終了」/ --exit / 更新インストール / ウィンドウ型の ×）。
     /// どのスレッドから何回呼ばれても、実際の終了処理は 1 回だけ走る。
     /// </summary>
@@ -485,6 +513,9 @@ public abstract class AppRuntimeBase : IDisposable
         _systemEventWindow?.Dispose();
         _systemEventWindow = null;
         _systemEventInitialized = false;
+
+        // 画面の仕上げ処理は、窓とサービスがまだ使えるうちに始めておき、最後（ExitApp）で終わりを待つ
+        Task exitFlush = StartExitFlush();
 
         // 窓を先に閉じる（ページの Unloaded がサービスを触っても、まだサービスが生きている順序にする）
         Window? window = _mainWindow;
@@ -520,9 +551,23 @@ public abstract class AppRuntimeBase : IDisposable
         // プロセスが消えるまで 6〜9 秒止まる（DevToolManager で実測。窓を先に閉じておけば 0.3 秒で終わる）。
         // インストーラーは --exit の 1.5 秒後に exe を上書きするので、窓があったときは Exit を
         // UI スレッドの次の順番（Low）に回し、閉じる処理を先に済ませる。積めなければその場で Exit する
-        void ExitApp()
+        async void ExitApp()
         {
-            try { _app.Exit(); } catch { }
+            // await で待つので、その間も UI スレッドは動く（仕上げ処理の続きが UI スレッドに戻ってきても止まらない）
+            if (!exitFlush.IsCompleted
+                && await Task.WhenAny(exitFlush, Task.Delay(ExitFlushTimeoutMs)) != exitFlush)
+            {
+                AppHost.AppendLifetimeLog("exit-flush-timeout");
+            }
+
+            // Application.Exit() は使わず、ここでプロセスを終わらせる。
+            // Application.Exit() は WinUI の内部を片付けてから戻るが、その途中で .NET のファイナライザー
+            // （使い終わった物を裏のスレッドで解放する仕組み）が古い Page を解放すると、0xC0000005 でまれに落ちる。
+            // WinUI 側の不具合（microsoft-ui-xaml #12404。修正入りの SDK は 2.7.2 の時点で未公開）。
+            // Environment.Exit でも ProcessExit イベントは呼ばれるが、窓の Unloaded は待たれない。
+            // 終了前に必ず終えたい処理は、OnExitCore か FlushOnExit に書く。
+            // このメソッドからは戻らないので、これより後ろに処理を書かない
+            Environment.Exit(0);
         }
 
         if (window == null || !UiDispatcher.TryEnqueue(DispatcherQueuePriority.Low, ExitApp))

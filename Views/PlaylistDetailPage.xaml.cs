@@ -79,8 +79,18 @@ namespace MusicPlayer.Views
                 _autoSaveTimer.Stop();
                 SafeAsync.Run(SaveAsync, XamlRoot, "playlist-autosave");
             };
-            // ウィンドウを閉じたときなど、ページが消える前に保存待ちを書き込む
-            Unloaded += (_, _) => FlushAutoSave();
+            // アプリを終了するときは、保存待ちを書き終えるまで待ってもらう（× で閉じると Unloaded が間に合わないことがある）
+            Loaded += (_, _) =>
+            {
+                App.Runtime.FlushOnExit -= FlushForExitAsync; // Loaded が 2 回来ても二重に登録しない
+                App.Runtime.FlushOnExit += FlushForExitAsync;
+            };
+            // トレイや別ページへ移ったときなど、ページが消える前に保存待ちを書き込む
+            Unloaded += (_, _) =>
+            {
+                FlushAutoSave();
+                SafeAsync.Run(UnregisterFlushAsync, null, "playlist-unregister-flush");
+            };
             // 見出しを押すと、その順にプレイリストの曲順を書き換える（Ctrl+Z で戻せる・自動保存される）
             _header = new SortHeader(EntriesHeader, () => _sort, ApplySort);
             EntriesList.ItemsSource = _entries;
@@ -239,6 +249,25 @@ namespace MusicPlayer.Views
             SafeAsync.Run(SaveAsync, null, "playlist-autosave-flush");
         }
 
+        /// <summary>終了のとき共通基盤から呼ばれる。保存待ちを書き始め、書き終わりまでの Task を返す。</summary>
+        private Task FlushForExitAsync()
+        {
+            FlushAutoSave();
+            return _saveTask;
+        }
+
+        /// <summary>ページを離れたあと、保存が済んでから終了時の登録を外す（保存中に終了しても待ってもらえるように）。</summary>
+        private async Task UnregisterFlushAsync()
+        {
+            try { await _saveTask; }
+            finally
+            {
+                // 待っている間にページへ戻ってきていたら、登録を残す
+                if (!IsLoaded)
+                    App.Runtime.FlushOnExit -= FlushForExitAsync;
+            }
+        }
+
         /// <summary>並べ替えメニューで選んだ順に、プレイリストの曲順を書き換える（Ctrl+Z で戻せる）。</summary>
         private void ApplySort(SortSpec spec)
         {
@@ -256,7 +285,12 @@ namespace MusicPlayer.Views
             ListScroll.ToTop(EntriesList);
         }
 
-        private async Task<bool> SaveAsync()
+        /// <summary>いちばん新しい保存。終了のときに書き終わりを待つために覚えておく。</summary>
+        private Task<bool> _saveTask = Task.FromResult(true);
+
+        private Task<bool> SaveAsync() => _saveTask = SaveCoreAsync();
+
+        private async Task<bool> SaveCoreAsync()
         {
             if (_doc == null)
                 return false;

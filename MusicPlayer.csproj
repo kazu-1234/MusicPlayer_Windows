@@ -5,7 +5,7 @@
   <PropertyGroup>
     <RootNamespace>MusicPlayer</RootNamespace>
     <AssemblyName>MusicPlayer</AssemblyName>
-    <Version>2.12.3</Version>
+    <Version>2.12.4</Version>
   </PropertyGroup>
   <!-- exe 自体のアイコン（エクスプローラー・タスクバー）。Android 版と同じ白地に黒い音符（scripts\make-app-icon.ps1 で作成） -->
   <PropertyGroup Condition="Exists('Assets\AppIcon.ico')">
@@ -31,7 +31,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
-    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
   <!--
     unpackaged（WindowsPackageType=None）の dotnet publish では、XAML をコンパイルした .xbf（App / MainWindow / 各ページ）が

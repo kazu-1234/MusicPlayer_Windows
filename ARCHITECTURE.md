@@ -95,7 +95,7 @@ public void ExitApplication()
     if (_isExitingProcess) return;
     _isExitingProcess = true;
 
-    // リスナー停止 → ResumeReapplyCoordinator / SystemEventWindow / トレイ破棄 → SingleInstanceManager.Release() → MainWindow.Close() → _app.Exit()
+    // リスナー停止 → ResumeReapplyCoordinator / SystemEventWindow / トレイ破棄 → SingleInstanceManager.Release() → MainWindow.Close() → Environment.Exit(0)
 }
 ```
 
@@ -143,7 +143,7 @@ _window.AppWindow.TitleBar.ButtonHoverBackgroundColor = hover; // テーマに�
 ### 終了経路の一本化（`--exit`）
 
 - `Program.cs` で `--exit` を検出したら、**WinUI を起動せず** `SingleInstanceManager.SignalExit()` を呼んで既存プロセスに終了イベントを送り、即座に戻ります（インストーラのアンインストール前フックなどで使用）。
-- 受け取った側は `AppRuntime` のリスナーが `ExitApplication()` を呼び、`ExitApplication → Application.Exit()` の 1 経路だけで終了します。トレイの「終了」メニューも同じ `ExitApplication()` を呼びます。
+- 受け取った側は `AppRuntime` のリスナーが `ExitApplication()` を呼び、`ExitApplication → Environment.Exit(0)` の 1 経路だけで終了します。トレイの「終了」メニューも同じ `ExitApplication()` を呼びます。
 
 ### 二重起動制御（`SingleInstanceManager.cs`）
 
